@@ -13,6 +13,7 @@ import { buildAkaOni } from '../units/akaOni';
 import { ENEMY_MODELS } from '../units/enemyModels';
 import { buildVeteranGearGeometry } from '../units/humans';
 import { CHIBI } from '../units/humans';
+import { enemyAtlas, whiteUv } from '../units/enemyAtlas';
 import { ENEMY_IDS } from '../data/enemies';
 import { EnemyShotsView } from './enemyShotsView';
 import { BossTelegraphView } from './bossTelegraphView';
@@ -208,7 +209,9 @@ export class RunView {
       const phase = new THREE.InstancedBufferAttribute(new Float32Array(run.enemies.capacity), 1);
       phase.setUsage(THREE.DynamicDrawUsage);
       eg.setAttribute('aPhase', phase);
-      const em = lit({ vertexColors: true, roughness: 0.85 });
+      whiteUv(eg);
+      // 共用的貼圖集（docs/37 7.5：Blender 版的臉、盔甲畫在上面）：每個圖層同一張、同一個設定 → 著色器程式不會變多
+      const em = lit({ vertexColors: true, roughness: 0.85, map: enemyAtlas() });
       em.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = this.timeUniform;
         shader.vertexShader = shader.vertexShader
