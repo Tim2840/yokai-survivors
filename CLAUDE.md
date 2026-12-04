@@ -37,6 +37,7 @@
 | 敵人設計、關卡變化、難度怎麼來 | `docs/22-enemy-design.md`（E-1 已完成 D70：足輕、弓手、出場配方；E-2 待開工） |
 | 美術：日系 RPG 像素風（D72，**D89 起已被乾淨卡通取代**，歷史紀錄）、場景氣氛、角色 Q 版造型、地圖精緻化排程 | `docs/23-art-pass.md` |
 | **美術方向、建模師子 session 的職責與審核流程（目標：參考圖等級的貼圖、細節、材質）** | `docs/37-art-direction.md`（建模師在 `art/modeler` 分支工作，主 session 審核後才併 main） |
+| **更高品質的模型生成（AI 圖轉 3D、雲端服務授權與價格、高模→低模烘焙流程）** | `docs/38-model-generation-research.md`（研究，2026-12-04；樣本腳本 `research/model-gen/`；**未導入遊戲**，等使用者決定付費服務或 GPU） |
 | **外部免費素材（下載、轉檔、對照、授權紀錄）** | `docs/36-external-assets.md`（`scripts/assets/fetch-oga.mjs` 只收 CC0、`tools/blender/convert.py`、`scripts/shots/candidates.mjs`、`__game.previewGlb`） |
 | **新增任何「所有角色共用」或「新角色」的內容前** | `docs/19-generalization.md`（舉一反三檢查表：已發生的錯、可預見的場景、5 個自問） |
 
