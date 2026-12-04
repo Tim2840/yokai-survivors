@@ -9,7 +9,7 @@ import type { TerrainMap } from './terrainMap';
 import { ambienceFor, type AmbienceDef } from '../data/ambience';
 import { groundDetailTexture, groundDetailGain } from '../art/groundTexture';
 import { GROUND_LAYERS, WORLD_TEX, currentLook } from '../data/look';
-import { SANDO, VILLAGE, FIELDS, MAP_THEMES, type MapTheme } from '../data/scenery';
+import { SANDO, VILLAGE, FIELDS, GROUND_PROPS, MAP_THEMES, type MapTheme } from '../data/scenery';
 import { worldMaterial, setSplat, setColor, ensureGlow, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -178,9 +178,21 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       const ring = GROUND_LAYERS.cavityRadius * map.cell;
       const around = (map.heightAt(x - ring, z) + map.heightAt(x + ring, z) + map.heightAt(x, z - ring) + map.heightAt(x, z + ring)) / 4;
       const occ = Math.min(GROUND_LAYERS.cavityMax, Math.max(0, around - h) * GROUND_LAYERS.cavity);
-      tmp.setRGB((1 + patch + lift + big * 0.75) * (1 - occ), (1 + patch + lift + big * 0.4) * (1 - occ * 0.9), (1 + patch * 0.6 + lift - big * 0.5) * (1 - occ * 0.6));
+      // A5（跟隨鏡頭那一圈要有層次）：中尺度（約 4～7 公尺一塊）的草色深淺——暖黃綠與冷藍綠交錯，跟隨鏡頭的畫面裡一定看得到兩三塊
+      const mid = textured ? (fbm(x * GROUND_LAYERS.midScale + 11, z * GROUND_LAYERS.midScale - 5, seed ^ 0x1234, 2) - 0.5) * GROUND_LAYERS.midPatch : 0;
+      tmp.setRGB((1 + patch + lift + big * 0.75 + mid) * (1 - occ), (1 + patch + lift + big * 0.4 + mid * 0.5) * (1 - occ * 0.9), (1 + patch * 0.6 + lift - big * 0.5 - mid * 0.25) * (1 - occ * 0.6));
       c.multiply(tmp);
       if (steep > 0) c.lerp(rockColor, steep * 0.35);
+      // 岩石周圍一圈苔（深綠）
+      if (textured) {
+        let moss = 0;
+        for (const o of map.def.obstacles) {
+          if (o.kind !== 'rock') continue;
+          const d = Math.hypot(o.x - x, o.z - z) - o.r;
+          if (d < GROUND_LAYERS.mossRing) moss = Math.max(moss, 1 - Math.max(0, d) / GROUND_LAYERS.mossRing);
+        }
+        if (moss > 0) c.lerp(tmp.set(GROUND_LAYERS.mossColor), moss * 0.55);
+      }
       col[k * 3] = c.r * detailGain * tint.r;
       col[k * 3 + 1] = c.g * detailGain * tint.g;
       col[k * 3 + 2] = c.b * detailGain * tint.b;
@@ -215,6 +227,9 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         const P = WORLD_TEX.dirtPatch;
         const dpatch = fbm(x * P.scale + 7, z * P.scale - 3, seed ^ 0x77, 3);
         wd = Math.max(wd, Math.min(1, Math.max(0, (dpatch - P.from) / (P.to - P.from))) * P.max);
+        // 小塊的踩禿處（A5：草地與泥土的過渡，一兩公尺大）
+        const worn = fbm(x * P.wornScale - 13, z * P.wornScale + 21, seed ^ 0x5e, 2);
+        wd = Math.max(wd, Math.min(1, Math.max(0, (worn - P.wornFrom) / 0.08)) * P.wornMax);
         const [sStone, sDirt] = sando(x, z);
         ws = Math.max(ws, sStone, cliff);
         const paddy = inPaddy(x, z) ? 1 : 0;
@@ -379,7 +394,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const rockMat = textured ? worldMat : trackM(soft(palette.terrain.rock));
   const stoneMat = textured ? worldMat : trackM(soft(palette.terrain.stone));
   // 每一筆：已經轉到世界座標的幾何、用哪個材質、屬於哪一類（換 Blender 版時整類換掉）
-  type Piece = { geo: THREE.BufferGeometry; mat: THREE.Material; kind: 'rock' | 'lantern' | 'decor' | 'village'; x: number; z: number };
+  type Piece = { geo: THREE.BufferGeometry; mat: THREE.Material; kind: 'rock' | 'lantern' | 'decor' | 'village' | 'ground'; x: number; z: number };
   let pieces: Piece[] = [];
   const m4 = new THREE.Matrix4();
   const place = (g: THREE.BufferGeometry, mat: THREE.Material, kind: Piece['kind'], x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1, color?: string, layer?: number) => {
@@ -466,7 +481,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
             const n = Math.max(1, Math.floor((cw - 0.8) / RC.gap));
             for (let q2 = 0; q2 < n; q2++) {
               const rx = p.x - p.w / 2 + cw * i + 0.4 + (q2 + 0.5) * ((cw - 0.8) / n);
-              place(riceGeo, worldMat, 'decor', rx, map.heightAt(rx, rz), rz, (q2 * 1.7) % 3, 1, 1, 1, RC.color, undefined);
+              place(riceGeo, worldMat, textured ? 'ground' : 'decor', rx, map.heightAt(rx, rz), rz, (q2 * 1.7) % 3, 1, 1, 1, RC.color, undefined);
             }
           }
         }
@@ -481,7 +496,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
           const mx = ax + (bx - ax) * (t0 + t1) / 2;
           const mz = az + (bz - az) * (t0 + t1) / 2;
           const g = new THREE.BoxGeometry(len / nseg + RG.width, RG.height * 2, RG.width);
-          place(g, worldMat, 'decor', mx, map.heightAt(mx, mz), mz, Math.atan2(-(bz - az), bx - ax), 1, 1, 1, RG.color, undefined);
+          place(g, worldMat, textured ? 'ground' : 'decor', mx, map.heightAt(mx, mz), mz, Math.atan2(-(bz - az), bx - ax), 1, 1, 1, RG.color, undefined);
           g.dispose();
         }
       }
@@ -493,13 +508,36 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const chunkGroup = new THREE.Group();
   group.add(chunkGroup);
   let chunkGeos: THREE.BufferGeometry[] = [];
+  /**
+   * 貼地的小東西（A5：小道具、秧苗、田埂）合併進地形網格：地形本來就整張一次畫完、不投影子，
+   * 放進區塊的話每一塊的包圍球都變成整格大，看得到的區塊與陰影那一輪都變多（實測手機直式 draw call 52 → 56）。
+   */
+  let terrainMerged: THREE.BufferGeometry | null = null;
+  const rebuildTerrain = () => {
+    const ground = pieces.filter((p) => p.kind === 'ground');
+    terrainMerged?.dispose();
+    terrainMerged = null;
+    if (ground.length && terrainMat === worldMat) {
+      const parts = ground.map((p) => {
+        const g = p.geo;
+        const n = g.getAttribute('position').count;
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+        if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
+        return g;
+      });
+      terrainMerged = mergeGeometries([terrainGeo, ...parts], false);
+    }
+    terrain.geometry = terrainMerged ?? terrainGeo;
+  };
   const rebuildChunks = () => {
     for (const g of chunkGeos) g.dispose();
     chunkGeos = [];
     chunkGroup.clear();
+    rebuildTerrain();
     const cells = new Map<string, Piece[]>();
     const C = WORLD_TEX.chunk;
     for (const p of pieces) {
+      if (p.kind === 'ground') continue;
       // 地圖外的村落：自己一組大區塊（VILLAGE.chunk 公尺見方）、不投影子——和邊緣區塊合併的話，整塊（含遠處的村落）都會進陰影那一輪，三角形多一倍
       const v = p.kind === 'village';
       const CC = v ? VILLAGE.chunk : C;
@@ -646,6 +684,36 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     }
   };
 
+  /**
+   * 戰鬥區的矮小道具（docs/37 第 7 節 A5）：地藏、小祠、道標石、竹籬片段、石子堆、落葉，均勻撒在戰鬥區（跟隨鏡頭的畫面裡看得到兩三個）。
+   * 很矮（≤ 0.9 公尺）、沒有碰撞（不擋敵人走路）；避開障礙、水池、稻田、參道、台地邊緣、陡處、出生點。
+   */
+  const placeGroundProps = (geo: Record<string, THREE.BufferGeometry>) => {
+    const gr = new Rng(seed ^ 0x6a5d);
+    const counts = { ...GROUND_PROPS.counts, ...(theme.groundProps ?? {}) } as Record<string, number>;
+    const placed: [number, number][] = [];
+    for (const [kind, n] of Object.entries(counts)) {
+      const g = geo[kind];
+      if (!g) continue;
+      const big = GROUND_PROPS.big.includes(kind);
+      for (let t = 0, made = 0; t < n * 30 && made < n; t++) {
+        const x = gr.range(-half + 3, half - 3);
+        const z = gr.range(-half + 3, half - 3);
+        if (Math.hypot(x - sx0, z - sz0) < GROUND_PROPS.awayFromStart) continue;
+        if (nearObstacle(x, z, 1.2) || nearZone(x, z, 1) || inPaddy(x, z) || nearSando(x, z, 1)) continue;
+        if (plateaus.some((o) => Math.abs(Math.hypot(o.x - x, o.z - z) - o.r) < 2.5)) continue;
+        const h0 = map.heightAt(x, z);
+        if (Math.abs(map.heightAt(x + 0.8, z) - h0) + Math.abs(map.heightAt(x, z + 0.8) - h0) > 0.35) continue;
+        // 大一點的（地藏、小祠、道標石、竹籬）彼此離遠一點，平均分布
+        if (big && placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < GROUND_PROPS.spacing)) continue;
+        if (big) placed.push([x, z]);
+        const sc = GROUND_PROPS.scale[kind] ?? 1;
+        place(g, worldMat, 'ground', x, h0 - 0.02, z, gr.range(0, Math.PI * 2), sc, sc, sc);
+        made++;
+      }
+    }
+  };
+
   /** 岩石換成有稜角的岩塊（docs/37 第 7 節 A2）：位置、半徑（碰撞）不變，只換外觀 */
   const replaceRocks = (iwa: THREE.BufferGeometry[]) => {
     for (const p of pieces) if (p.kind === 'rock') p.geo.dispose();
@@ -661,6 +729,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         placeVillage({ ...village, fence }, touch);
         const iwa = ['iwa0', 'iwa1', 'iwa2'].map((k) => village[k]).filter(Boolean);
         if (iwa.length) replaceRocks(iwa);
+        placeGroundProps(village);
       }
       for (const p of pieces) if (p.kind === 'lantern') p.geo.dispose();
       pieces = pieces.filter((p) => p.kind !== 'lantern');
@@ -676,6 +745,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     dispose() {
       for (const p of pieces) p.geo.dispose();
       for (const g of chunkGeos) g.dispose();
+      terrainMerged?.dispose();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const t of texs) t.dispose();
