@@ -85,4 +85,8 @@ export const WORLD_TEX = {
   dirtPatch: { scale: 0.09, from: 0.6, to: 0.78, max: 0.7 },
   waterBed: 0.85,
   chunk: 30,
+  /** 發光頂點（窗戶、吊燈籠）的亮度倍率：要超過光暈門檻 1.9 */
+  glow: 2.4,
+  /** 參道石板的顏色（主 session 審核：palette.terrain.stone 在玩家燈光下像過曝 → 壓暗、偏暖一點的灰） */
+  pathStone: '#6e665c',
 };

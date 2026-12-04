@@ -17,6 +17,8 @@ export interface AmbienceView {
   update(t: number, cam: THREE.Vector3, px: number, pz: number): void;
   /** 測試與量測用：各圖層的實例數 */
   counts: { tufts: number; flowers: number; bushes: number; trees: number; stars: number; motes: number };
+  /** 村落的樹（Blender，worldView）載好之後拿掉球狀樹（docs/37 第 7 節） */
+  hideTrees(): void;
   dispose(): void;
 }
 
@@ -324,6 +326,10 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
   return {
     group,
     counts: { tufts: made, flowers: fmade, bushes: bmade, trees: tmade, stars: starN, motes: moteN },
+    hideTrees() {
+      trunks.visible = false;
+      canopies.visible = false;
+    },
     update(t, cam, px, pz) {
       skyMesh.position.copy(cam);
       moon.position.copy(moonDir).multiplyScalar(SKY_RADIUS * 0.92).add(cam);

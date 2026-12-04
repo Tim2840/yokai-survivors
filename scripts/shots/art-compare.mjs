@@ -22,9 +22,15 @@ for (const vp of VIEWPORTS.filter((v) => v.name !== 'phone-landscape')) {
     await page.evaluate(({ yaw, pitch, dist }) => { const g = window.__game; g.freeze(false); g.setCamera(yaw, pitch, dist); g.freeze(true); g.render(); g.render(); }, v);
     await page.screenshot({ path: `screenshots/artcmp-${tag}-${v.name}-${vp.name}.png` });
   }
+  // 地圖邊緣（docs/37 第 7 節：村落在邊界外）：站在北邊界附近、往外看與往內看
+  for (const [name, yaw, pitch, dist] of [['edge', 0, 12, 9], ['edgehigh', 0, 36, 16]]) {
+    await page.evaluate(([yaw, pitch, dist]) => { const g = window.__game; g.freeze(false); g.teleport(8, -52); g.setCamera(yaw, pitch, dist); g.freeze(true); g.render(); g.render(); }, [yaw, pitch, dist]);
+    await page.screenshot({ path: `screenshots/artcmp-${tag}-${name}-${vp.name}.png` });
+  }
   await page.evaluate(() => {
     const g = window.__game;
     g.freeze(false);
+    g.teleport(0, 0);
     g.setCamera(0, 40);
     g.spawn('villager', 50);
     g.spawn('ashigaru', 8);
