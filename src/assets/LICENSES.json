@@ -133,6 +133,24 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/iwa0.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/iwa1.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/iwa2.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/village/kura.glb": {
       "origin": "own",
       "license": "own",

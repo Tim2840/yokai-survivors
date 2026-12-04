@@ -35,6 +35,9 @@ import tawaraUrl from '../assets/models/village/tawara.glb?inline';
 import sakuraUrl from '../assets/models/village/sakura.glb?inline';
 import pineUrl from '../assets/models/village/pine.glb?inline';
 import bambooUrl from '../assets/models/village/bamboo.glb?inline';
+import iwa0Url from '../assets/models/village/iwa0.glb?inline';
+import iwa1Url from '../assets/models/village/iwa1.glb?inline';
+import iwa2Url from '../assets/models/village/iwa2.glb?inline';
 import { LAYER_MEAN } from '../art/worldMaterial';
 import monkAtlasUrl from '../assets/textures/chochin-atlas.png?inline';
 import monkGlowUrl from '../assets/textures/chochin-glow.png?inline';
@@ -322,4 +325,7 @@ const VILLAGE_URLS: Record<string, string> = {
   sakura: sakuraUrl,
   pine: pineUrl,
   bamboo: bambooUrl,
+  iwa0: iwa0Url,
+  iwa1: iwa1Url,
+  iwa2: iwa2Url,
 };

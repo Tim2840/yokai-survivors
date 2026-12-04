@@ -52,7 +52,7 @@ const VERT_BODY = /* glsl */ `
   vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
   vWNrm = normalize(mat3(modelMatrix) * objectNormal);
 `;
-// uTile：草、泥土、石板、岩石與木頭的貼圖尺寸（公尺）
+// uTile：草、泥土、石板、岩石與木頭的貼圖尺寸（公尺）。triplanar：權重很小的那一面不取樣（平地只取一次，懸崖、樹葉的側面才取兩三次）
 const FRAG_HEAD = /* glsl */ `
 uniform sampler2D uGrass;
 uniform sampler2D uDirt;
@@ -67,9 +67,14 @@ varying float vGlow;
 varying vec3 vWPos;
 varying vec3 vWNrm;
 vec3 triplanar(sampler2D t, vec3 p, vec3 w) {
-  return texture2D(t, p.zy).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z;
+  vec3 c = vec3(0.0);
+  if (w.x > 0.02) c += texture2D(t, p.zy).rgb * w.x;
+  if (w.y > 0.02) c += texture2D(t, p.xz).rgb * w.y;
+  if (w.z > 0.02) c += texture2D(t, p.xy).rgb * w.z;
+  return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 1e-3);
 }
 `;
+// 草與泥土：平地用俯視投影（草再混一個大尺度，遠看不重複）；側面（樹葉、茅草屋頂、土牆）改三向投影，不然會被拉成直條紋（A2 轉檯抓到櫻花的花團是直條紋）
 const FRAG_BODY = /* glsl */ `
   {
     vec2 top = vWPos.xz;
@@ -77,8 +82,8 @@ const FRAG_BODY = /* glsl */ `
     an /= (an.x + an.y + an.z);
     float wg = clamp(1.0 - vSplat.x - vSplat.y - vSplat.z - vSplat.w, 0.0, 1.0);
     vec3 acc = vec3(0.0);
-    if (wg > 0.003) acc += wg * mix(texture2D(uGrass, top / uTile.x).rgb, texture2D(uGrass, top / (uTile.x * 3.7) + 0.37).rgb, 0.45);
-    if (vSplat.x > 0.003) acc += vSplat.x * texture2D(uDirt, top / uTile.y).rgb;
+    if (wg > 0.003) acc += wg * (an.y > 0.9 ? mix(texture2D(uGrass, top / uTile.x).rgb, texture2D(uGrass, top / (uTile.x * 3.7) + 0.37).rgb, 0.45) : triplanar(uGrass, vWPos / uTile.x, an));
+    if (vSplat.x > 0.003) acc += vSplat.x * (an.y > 0.9 ? texture2D(uDirt, top / uTile.y).rgb : triplanar(uDirt, vWPos / uTile.y, an));
     if (vSplat.y > 0.003) acc += vSplat.y * triplanar(uStone, vWPos / uTile.z, an);
     if (vSplat.z > 0.003) acc += vSplat.z * triplanar(uRock, vWPos / uTile.w, an);
     if (vSplat.w > 0.003) acc += vSplat.w * triplanar(uWood, vWPos / (uTile.w * 0.5), an);
