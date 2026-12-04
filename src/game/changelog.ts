@@ -10,9 +10,10 @@ export interface ChangelogEntry {
   text: I18nKey;
 }
 
-export const CONTENT_VERSION = 90;
+export const CONTENT_VERSION = 91;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  { version: 91, date: '2026-12-04', text: 'changelog.v91' },
   { version: 90, date: '2026-12-04', text: 'changelog.v90' },
   { version: 89, date: '2026-11-27', text: 'changelog.v89' },
   { version: 88, date: '2026-11-27', text: 'changelog.v88' },
