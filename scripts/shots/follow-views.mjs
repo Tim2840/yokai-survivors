@@ -31,7 +31,7 @@ for (const [name, x, z, yaw] of spots) {
   await page.evaluate(([x, z, yaw]) => { const g = window.__game; g.freeze(false); g.teleport(x, z); g.setCamera(yaw); g.freeze(true); g.render(); g.render(); }, [x, z, yaw]);
   await page.screenshot({ path: `screenshots/follow-${tag}-${name}.png` });
 }
-await page.evaluate(() => { const g = window.__game; g.freeze(false); g.teleport(0, 0); g.setCamera(0); g.spawn('villager', 60); g.spawn('ashigaru', 10); g.spawn('yumi', 6); g.tankEnemies(); for (let i = 0; i < 40; i++) g.advance(0.05); });
+await page.evaluate(() => { const g = window.__game; g.freeze(false); g.teleport(0, 0); g.setCamera(0); for (const id of ['villager','ashigaru','yumi','sohei','shinobi','onmyoji','taiko']) g.spawn(id, id === 'villager' ? 30 : 10); g.tankEnemies(); for (let i = 0; i < 40; i++) g.advance(0.05); });
 await clearOverlays(page);
 await page.evaluate(() => { const g = window.__game; g.freeze(true); g.render(); g.render(); });
 await page.screenshot({ path: `screenshots/follow-${tag}-busy.png` });

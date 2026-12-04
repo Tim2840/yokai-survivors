@@ -9,7 +9,7 @@ import type { TerrainMap } from './terrainMap';
 import { ambienceFor, type AmbienceDef } from '../data/ambience';
 import { groundDetailTexture, groundDetailGain } from '../art/groundTexture';
 import { GROUND_LAYERS, WORLD_TEX, currentLook } from '../data/look';
-import { SANDO, VILLAGE, FIELDS, GROUND_PROPS, MAP_THEMES, type MapTheme } from '../data/scenery';
+import { SANDO, VILLAGE, FIELDS, GROUND_PROPS, CONTACT_SHADOW, MAP_THEMES, type MapTheme } from '../data/scenery';
 import { worldMaterial, setSplat, setColor, ensureGlow, setGroundPool, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -451,6 +451,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     for (const l of spots) {
       place(stone, stoneMat, 'lantern', l.x, l.y, l.z, l.yaw, l.s, l.s, l.s, fromModel ? undefined : palette.terrain.stone, fromModel ? undefined : SPLAT.rock);
       place(glowGeo, lampMat, 'lantern', l.x, l.y, l.z, l.yaw, l.s, l.s, l.s);
+      if (fromModel) contactShadows.push({ x: l.x, z: l.z, r: CONTACT_SHADOW.lanternR * l.s, k: CONTACT_SHADOW.strength });
     }
   };
   addLanterns(codeLantern.stone, codeLantern.glow, false);
@@ -514,7 +515,47 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
    * 放進區塊的話每一塊的包圍球都變成整格大，看得到的區塊與陰影那一輪都變多（實測手機直式 draw call 52 → 56）。
    */
   let terrainMerged: THREE.BufferGeometry | null = null;
+  /**
+   * 接地陰影（A7）：矮小道具併進地形網格後沒有影子——改成把一圈柔和的暗色烘進地形頂點色（不加 draw call、不加著色器）。
+   * 影子往背光那一側偏一點（月光方位 lightAzimuth），範圍 = 道具半徑 + 一圈漸淡。
+   */
+  const contactShadows: { x: number; z: number; r: number; k: number }[] = [];
+  const terrainColAttr = terrainGeo.getAttribute('color') as THREE.BufferAttribute;
+  const baseTerrainCol = Float32Array.from(terrainColAttr.array as ArrayLike<number>);
+  const bakeContactShadows = () => {
+    const arr = terrainColAttr.array as Float32Array;
+    arr.set(baseTerrainCol);
+    const CS = CONTACT_SHADOW;
+    const laz = amb.sky.lightAzimuth * (Math.PI / 180);
+    const ox = -Math.sin(laz) * CS.offset;
+    const oz = -Math.cos(laz) * CS.offset;
+    const vc = map.cols + 1;
+    for (const s of contactShadows) {
+      const cx = s.x + ox * s.r;
+      const cz = s.z + oz * s.r;
+      const reach = s.r + CS.fade;
+      const i0 = Math.max(0, Math.floor((cx - reach - map.minX) / map.cell));
+      const i1 = Math.min(map.cols, Math.ceil((cx + reach - map.minX) / map.cell));
+      const j0 = Math.max(0, Math.floor((cz - reach - map.minZ) / map.cell));
+      const j1 = Math.min(map.rows, Math.ceil((cz + reach - map.minZ) / map.cell));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const d = Math.hypot(map.minX + i * map.cell - cx, map.minZ + j * map.cell - cz);
+          const t = Math.min(1, Math.max(0, (d - s.r * CS.core) / (reach - s.r * CS.core)));
+          const dark = s.k * (1 - t * t * (3 - 2 * t));
+          if (dark <= 0) continue;
+          const k = (j * vc + i) * 3;
+          const m = 1 - dark;
+          arr[k] *= m;
+          arr[k + 1] *= m;
+          arr[k + 2] *= m;
+        }
+      }
+    }
+    terrainColAttr.needsUpdate = true;
+  };
   const rebuildTerrain = () => {
+    bakeContactShadows();
     const ground = pieces.filter((p) => p.kind === 'ground');
     terrainMerged?.dispose();
     terrainMerged = null;
@@ -710,6 +751,11 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         if (big) placed.push([x, z]);
         const sc = GROUND_PROPS.scale[kind] ?? 1;
         place(g, worldMat, 'ground', x, h0 - 0.02, z, gr.range(0, Math.PI * 2), sc, sc, sc);
+        g.computeBoundingBox();
+        const bb = g.boundingBox!;
+        const rr = (Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2) * sc;
+        const CS = CONTACT_SHADOW;
+        contactShadows.push({ x, z, r: Math.max(CS.minR, rr), k: big ? CS.strength : CS.strength * CS.smallK });
         made++;
       }
     }

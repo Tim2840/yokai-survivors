@@ -13,6 +13,10 @@ export interface AmbienceDef {
     moon: { azimuth: number; elevation: number; size: number; halo: number; color: string; light: number };
     /** 主光（月光／日光）真正照過來的方位角（度）。和月亮圓盤分開：預設鏡頭從 +z 看，光從鏡頭這一側來，角色的臉才不會背光（D72） */
     lightAzimuth: number;
+    /** 雲帶（A7）：烘進天空球頂點色（不加 draw call）；強度 0 = 沒有 */
+    clouds: { strength: number; tint: string };
+    /** 月暈（A7）：月亮周圍的淡光與一圈暈環（半徑度數、強度、顏色）；強度 0 = 沒有 */
+    moonRing: { radius: number; strength: number; tint: string };
   };
   fog: { color: string; near: number; far: number };
   /** 半球光（天空色／地面色）：補月光照不到的暗面，不增減光源數量 */
@@ -48,6 +52,8 @@ export const AMBIENCE: Record<string, AmbienceDef> = {
       stars: { count: 260, size: 2.2, color: '#dfe6ff' },
       moon: { azimuth: 140, elevation: 14, size: 14, halo: 70, color: '#f2f4ff', light: 2.6 },
       lightAzimuth: 65,
+    clouds: { strength: 0.5, tint: '#8ea6e0' },
+    moonRing: { radius: 13, strength: 0.5, tint: '#b9c8ff' },
     },
     fog: { color: '#2d4d5e', near: 45, far: 140 },
     hemi: { sky: '#6a86c8', ground: '#3d4a2e', intensity: 0.55 },
@@ -77,6 +83,8 @@ AMBIENCE['highlands@day'] = {
     stars: { count: 0, size: 2, color: '#ffffff' },
     moon: { azimuth: 140, elevation: 22, size: 9, halo: 60, color: '#fff2d6', light: 3.9 },
     lightAzimuth: 65,
+    clouds: { strength: 0.32, tint: '#ffffff' },
+    moonRing: { radius: 13, strength: 0.0, tint: '#fff6da' },
   },
   fog: { color: '#cfe6f2', near: 40, far: 150 },
   hemi: { sky: '#a9c6f0', ground: '#6c8a4a', intensity: 1.2 },
@@ -101,6 +109,8 @@ AMBIENCE['highlands@dusk'] = {
     stars: { count: 60, size: 2, color: '#ffe9d6' },
     moon: { azimuth: 140, elevation: 9, size: 16, halo: 90, color: '#ffd09a', light: 3.6 },
     lightAzimuth: 75,
+    clouds: { strength: 0.38, tint: '#ffc7a0' },
+    moonRing: { radius: 13, strength: 0.18, tint: '#ffd9b0' },
   },
   fog: { color: '#f2b483', near: 40, far: 150 },
   hemi: { sky: '#c4a8d8', ground: '#7a7090', intensity: 1.35 },
