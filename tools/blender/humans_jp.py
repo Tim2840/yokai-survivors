@@ -851,22 +851,30 @@ TAIMASOU_SPEC = {'head': ['head'], 'hair': [], 'eyes': ['eye'], 'mouth': ['mouth
 
 
 def build_taimasou():
-    """退魔僧（第 1 關頭目，D105）：光頭、白色長壽眉、紫衣＋金色袈裟（田相）、寬袖、脖子一圈大念珠（中間一顆金珠）、
-    右手錫杖（頂端金色的大環＋四個小環）。頂視角的記號＝金色袈裟＋錫杖的金環。"""
+    """退魔僧（第 1 關頭目，D105）：光頭、白色長壽眉、紫衣＋金色袈裟（田相）＋左胸的金色袈裟環、寬袖（金色袖口）、
+    脖子一圈大念珠（中間一顆金珠）、右手錫杖（頂端金色的大環＋四個小環）、白足袋＋一本歯の高下駄。
+    頂視角的記號＝金色袈裟＋錫杖的金環。比小兵華麗一階（主 session：頭目是最顯眼的角色）。"""
     B.lib.reset()
     B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
     b = B.Builder(atlas_white=WHITE_UV)
-    b.uv(cyl('taimasou_body')).lathe('robe', [(0.31, 0.17), (0.3, 0.26), (0.29, 0.36), (0.3, 0.46), (0.27, 0.56), (0.2, 0.63), (0.12, 0.67)], (0, 0, 0), B.WHITE, None, seg=20, close_top=False, close_bottom=True)
+    b.uv(cyl('taimasou_body')).lathe('robe', [(0.31, 0.17), (0.3, 0.26), (0.29, 0.36), (0.3, 0.46), (0.27, 0.56), (0.2, 0.63), (0.12, 0.67)], (0, 0, 0), B.WHITE, None, seg=24, close_top=False, close_bottom=True)
     for sx in (-1, 1):
-        b.sphere('foot', 0.09, (sx * 0.12, -0.03, 0.09), '#2a2228', None, scale=(1, 1.35, 1.1), seg=8, rings=5)
+        b.sphere('foot', 0.09, (sx * 0.12, -0.03, 0.11), '#f2eee4', None, scale=(1, 1.35, 1.0), seg=8, rings=5)  # 白足袋
+        # 高下駄（一本歯：修驗的感覺）＋紅鼻緒
+        b.box('geta', (0.15, 0.3, 0.035), (sx * 0.12, -0.03, 0.05), '#8a6038', None)
+        b.box('tooth', (0.13, 0.05, 0.05), (sx * 0.12, -0.03, 0.017), '#6a4828', None)
         b.sphere('sleeve', 0.17, (sx * 0.33, -0.02, 0.42), '#6a48a8', None, scale=(0.62, 0.95, 1.2), seg=12, rings=8)
+        # 袖口的金邊
+        b.torus('cuff', 0.085, 0.016, (sx * 0.35, -0.06, 0.25), '#f0c040', None, rot=(1.1, 0, sx * 0.2), seg=12, tube=4, scale=(1, 0.8, 1))
     staff_x, staff_y = 0.4, -0.14
     hands = [(staff_x, staff_y, 0.44), (-0.12, -0.27, 0.5)]  # 左手在胸前（合掌的手勢）
     for hnd in hands:
         b.sphere('hand', 0.07, hnd, B.V_SKIN, None, seg=8, rings=6)
     rod(b, 'wrist', (0.34, -0.06, 0.42), hands[0], 0.07, 0.06, '#6a48a8', None, seg=8, caps=False)
     rod(b, 'wrist', (-0.3, -0.08, 0.42), hands[1], 0.07, 0.06, '#6a48a8', None, seg=8, caps=False)
-    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=20, rings=14)
+    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=24, rings=16)
+    # 袈裟環：左胸上一個金色的環（袈裟的扣）
+    b.torus('kan', 0.06, 0.016, (-0.12, -0.255, 0.5), '#f0c040', None, rot=(math.pi / 2 - 0.3, 0, 0), seg=14, tube=4)
     face(b, eye='monk', mouth='frown', eye_h=0.12, eye_z=0.83, mouth_z=0.71)  # 光頭：稽核的「髮際線」是頭頂，眼睛要高一點
     # 念珠：脖子一圈 12 顆深褐的大珠＋正面一顆金珠（珠子要互相碰到，不然稽核的懸空零件會抓）
     for i in range(12):
@@ -888,8 +896,8 @@ KAWAGARI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': [
 
 
 def build_kawagari():
-    """獵河武士（第 2 關頭目，D105）：兜（鐵黑的鉢、金色鍬形、吹返し、往外張的錣）、深青陣羽織（金邊、背後白色波紋家紋）、
-    前面露出黑漆胴＋紅編繩、草摺、大袖、右手扛著的大太刀（白柄、金鍔、長刃靠在右肩）、左肩一圈捲起來的網。
+    """獵河武士（第 2 關頭目，D105）：兜（鐵黑的鉢、金色鍬形、日輪＋三日月の前立、吹返し、往外張的錣）、深青陣羽織（金色衣領、金邊、背後白色波紋家紋）、
+    前面露出黑漆胴＋紅編繩、草摺、大袖、金邊的籠手、右手扛著的大太刀（白柄、金鍔、長刃靠在右肩）、左腰的打刀、左肩一圈捲起來的網。
     頂視角的記號＝金色鍬形＋深青陣羽織；輪廓＝兜的角＋肩上的長刀與網。"""
     B.lib.reset()
     B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
@@ -905,8 +913,18 @@ def build_kawagari():
         sx = 1 if k == 0 else -1
         rod(b, 'arm', (sx * 0.22, 0.0, 0.55), hnd, 0.075, 0.065, '#22222a', None, seg=8, caps=False)
         b.sphere('hand', 0.07, hnd, B.V_SKIN, None, seg=8, rings=6)
-    body_base(b, '#2e2426', head_seg=(20, 14), hair_seg=(20, 14))
+    body_base(b, '#2e2426', head_seg=(24, 16), hair_seg=(24, 16))
     face(b, eye='stern', mouth='frown')
+    # 陣羽織的金色衣領
+    b.torus('collar', 0.15, 0.025, (0, -0.01, 0.635), '#ffd466', None, rot=(0.1, 0, 0), seg=16, tube=4)
+    # 籠手：前臂的鐵板（黑）＋金色的手甲邊
+    for k, hnd in enumerate(hands):
+        sx = 1 if k == 0 else -1
+        b.torus('kote', 0.06, 0.014, hnd, '#ffd466', None, rot=(1.2, 0, sx * 0.4), seg=10, tube=4)
+    # 腰の刀（打刀）：左腰斜插（黑鞘、白柄、金鍔）
+    rod(b, 'saya', (-0.24, -0.2, 0.36), (-0.2, 0.42, 0.22), 0.03, 0.026, '#141418', None, seg=6, caps=False)
+    rod(b, 'tsuka2', (-0.24, -0.2, 0.36), (-0.26, -0.38, 0.4), 0.028, 0.028, '#f0ece0', None, seg=6)
+    b.sphere('tsuba2', 0.05, (-0.24, -0.21, 0.36), '#ffd466', None, scale=(1, 0.35, 1), seg=8, rings=4)
     # 兜：鉢（蓋住頭頂、前緣在眉毛上）＋往外張的錣（後面與兩側）＋吹返し＋金色鍬形＋前立
     hz = B.HC_Z + 0.08
     b.uv(cyl('kabuto')).lathe('kabuto', [(0.355, 0.0), (0.35, 0.08), (0.31, 0.17), (0.22, 0.26), (0.1, 0.31), (0.0, 0.32)], (0, 0.01, hz), B.WHITE, None, seg=20, rot=(-0.08, 0, 0), close_top=False, close_bottom=False)
@@ -917,7 +935,9 @@ def build_kawagari():
         # 鍬形：從額頭往上外張的兩根金角（V 字）
         base = (sx * 0.06, -0.33, hz + 0.08)
         rod(b, 'kuwagata', base, (sx * 0.2, -0.36, hz + 0.36), 0.03, 0.012, '#ffd466', None, seg=4)
+    # 前立：金色的半月（日輪の上に三日月）
     b.sphere('maedate', 0.05, (0, -0.34, hz + 0.09), '#ffd466', None, scale=(1, 0.4, 1), seg=8, rings=5)
+    b.torus('crescent', 0.09, 0.018, (0, -0.35, hz + 0.16), '#ffd466', None, rot=(math.pi / 2, 0, 0), seg=16, tube=4)
     # 大太刀：右手握著、刃靠在右肩往後上
     grip = hands[0]
     rod(b, 'tsuka', (grip[0], grip[1] - 0.04, grip[2] - 0.1), (grip[0], grip[1] + 0.03, grip[2] + 0.12), 0.03, 0.03, '#f0ece0', None, seg=6)
