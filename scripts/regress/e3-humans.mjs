@@ -61,18 +61,18 @@ export async function run(browser) {
       await step(`${vp.name} 站著不動會被箭打到（扣血）；看到預告線走開就閃得掉`, async () => {
         // 站著不動：關無敵、等箭打到
         await page.evaluate(() => { const g = window.__game; g.god = false; g.clearEnemies(); g.setHp(g.run.maxHp); g.spawn('yumi', 1); g.tankEnemies(); });
-        let hit = false;
-        for (let i = 0; i < 200 && !hit; i++) {
-          await page.evaluate(() => window.__game.advance(0.1));
-          hit = await page.evaluate(() => window.__game.run.hp < window.__game.run.maxHp);
-        }
+        // 迴圈放在頁面裡跑（一次往返）：場景變重之後每次往返變慢，500 次往返會超過 stall
+        const hit = await page.evaluate(() => {
+          const g = window.__game;
+          for (let i = 0; i < 200; i++) { g.advance(0.1); if (g.run.hp < g.run.maxHp) return true; }
+          return false;
+        });
         expect(hit, '站著不動沒有被箭打到');
         // 閃避：每次預告開始就往垂直於箭的方向走一段，整段期間 HP 不能再掉
         await page.evaluate(() => { const g = window.__game; g.clearEnemies(); g.setHp(g.run.maxHp); g.spawn('yumi', 1); g.tankEnemies(); });
-        let lost = false;
-        for (let i = 0; i < 300 && !lost; i++) {
-          await page.evaluate(() => {
-            const g = window.__game;
+        const lost = await page.evaluate(() => {
+          const g = window.__game;
+          for (let i = 0; i < 300; i++) {
             const r = g.run;
             let mx = 0;
             let mz = 0;
@@ -88,11 +88,11 @@ export async function run(browser) {
             }
             g.driveWorld(mx, mz);
             g.advance(0.05);
-          });
-          lost = await page.evaluate(() => window.__game.run.hp < window.__game.run.maxHp);
-          const h = await humans(page);
-          if (h.shots.fired >= 3 && !lost && i > 150) break;
-        }
+            if (g.run.hp < g.run.maxHp) return true;
+            if (g.run.humans.shots.fired >= 3 && i > 150) break;
+          }
+          return false;
+        });
         expect(!lost, '看到箭就垂直走開，還是被打到（箭太快或預告不夠）');
         const h = await humans(page);
         expect(h.shots.fired >= 2, `閃避測試時弓手只射了 ${h.shots.fired} 支`);
