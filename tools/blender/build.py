@@ -1378,7 +1378,7 @@ if __name__ == '__main__':
     humans_jp.init(sys.modules[__name__])
     humans_jp.paint(OUT.rsplit('/', 1)[0] + '/textures')  # 敵人共用的貼圖集（每次建模都重畫）
     n4 = humans_jp.build_villager()
-    n5 = [humans_jp.build_ashigaru(), humans_jp.build_yumi(), build_taimasou(), build_kawagari(), humans_jp.build_sohei(), humans_jp.build_shinobi(), humans_jp.build_onmyoji(), build_taiko()]
+    n5 = [humans_jp.build_ashigaru(), humans_jp.build_yumi(), humans_jp.build_taimasou(), humans_jp.build_kawagari(), humans_jp.build_sohei(), humans_jp.build_shinobi(), humans_jp.build_onmyoji(), humans_jp.build_taiko()]
     n2 = build_torii()
     n6 = [build_stone_lantern(), build_fence()]
     n7 = build_village()
