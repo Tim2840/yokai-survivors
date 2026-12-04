@@ -20,7 +20,7 @@ import paint_atlas as pa
 
 B = None  # build.py 模組（init() 設定）
 
-SIZE = 512
+SIZE = 1024  # 第三批從 512 加大（頭目放大 2.4 倍要更高的解析度；前兩批的格子像素位置不變）
 # 版面：像素、原點左上 (x, y, w, h)
 ENEMY_ATLAS = {
     'white': (0, 0, 32, 32),          # 純白：只用頂點色的零件都指到這裡；也是 UV (0, 0)
@@ -37,6 +37,19 @@ ENEMY_ATLAS = {
     'tenugui': (448, 192, 64, 64),    # 村人的手拭い（真實顏色）：淺藍底、白色豆絞り
     'yumi_body': (0, 256, 256, 128),  # 弓手的直垂＋袴（真實顏色）：橄欖綠、背後白色的襷（X 字）、深褐腰帶、袴的褶
     'nora': (256, 256, 256, 128),     # 村人的野良着（真實顏色）：土褐、細直條紋、深色腰帶、正面深藍前掛け
+    'sohei_body': (0, 384, 256, 128), # 僧兵的僧衣（真實顏色）：墨黑、芥子黃的袈裟（從左肩斜到右腰）、白色的帶
+    'kariginu': (256, 384, 256, 128), # 陰陽師的狩衣＋袴（真實顏色）：白底淡灰菱紋、胸前紺色的內衣、袖括りの紅い紐、紺袴
+    'shinobi_body': (352, 0, 160, 96),# 忍裝束（真實顏色）：深藍黑、桃紅腰帶、手甲與脚絆的細帶
+    'eboshi': (224, 80, 64, 48),      # 烏帽子（真實顏色）：黑漆、細的皺紋、正面朱色五芒星
+    # ── 第三批（x ≥ 512）──
+    'eyeL_monk': (512, 0, 64, 80),    # 退魔僧：白色的長壽眉（往下垂）、細長的眼
+    'eyeR_monk': (576, 0, 64, 80),
+    'drumhead': (704, 0, 128, 128),   # 太鼓的鼓皮（真實顏色）：米白、一圈鉚釘、中間三巴紋
+    'drumbody': (832, 0, 192, 64),    # 太鼓的鼓身（真實顏色）：朱漆、上下兩圈金色鉚釘
+    'happi': (512, 128, 256, 128),    # 太鼓兵的法被（真實顏色）：鼠色、白襟、紅帶、深色股引
+    'kabuto': (768, 128, 256, 128),   # 獵河武士的兜（真實顏色）：鐵黑的鉢＋直向的筋＋鉚釘、下緣金邊
+    'taimasou_body': (512, 256, 512, 256),  # 退魔僧（真實顏色）：紫衣、金色袈裟（田相的格子）、白襟
+    'jinbaori': (512, 512, 512, 256), # 獵河武士（真實顏色）：深青陣羽織＋金邊、背後白色家紋；前面敞開露出黑漆胴＋紅編繩；下面草摺
 }
 # 敵人頭的頂點色（和 build.py 的 V_SKIN 同一個色號：貼片的底色要和頭一樣，邊緣才看不出來）
 SKIN = '#f8dcbc'
@@ -266,6 +279,197 @@ def paint_nora():
     return pa.down(im, w, h)
 
 
+def paint_sohei_body():
+    """僧衣（u = 0.75 正面、0.25 背面；v 由上到下）：墨黑＋淡淡的布紋、芥子黃的袈裟一條斜帶（正面從左肩到右腰，背面反過來）、
+    0.62～0.67 白色的帶、裾一條暗線"""
+    w, h = 256, 128
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#34323c') + (255,))
+    d = ImageDraw.Draw(im)
+    for i in range(24):
+        x = (i + 0.5) / 24 * W
+        d.line([x, 0.67 * H, x, H], fill=hexrgb('#26242c'), width=2 * SS)
+    kesa = hexrgb('#e0b030')
+    # 袈裟：正面（u 0.62→0.9）從左肩（畫面右＝u 大）斜到右腰；背面接著回到左肩
+    d.polygon([(0.86 * W, 0), (0.96 * W, 0), (0.7 * W, 0.62 * H), (0.6 * W, 0.62 * H)], fill=kesa)
+    d.polygon([(0.04 * W, 0), (0.14 * W, 0), (0.4 * W, 0.62 * H), (0.3 * W, 0.62 * H)], fill=kesa)
+    for x0 in (0.65, 0.35):  # 袈裟上的格子線（田相）
+        d.line([(x0 + 0.08) * W, 0.2 * H, (x0 + 0.03) * W, 0.32 * H], fill=hexrgb('#a87818'), width=2 * SS)
+    d.rectangle([0, 0.62 * H, W, 0.67 * H], fill=hexrgb('#f2eee4'))
+    d.rectangle([0, 0, W, 0.05 * H], fill=hexrgb('#f2eee4'))
+    return pa.down(im, w, h)
+
+
+def paint_kariginu():
+    """狩衣（u = 0.75 正面）：白底＋淡灰菱紋、正面中間一條紺色（內衣）、0.6～0.64 紅色的當帶、0.64～1 紺袴（直向的褶）"""
+    w, h = 256, 128
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#f4f2f8') + (255,))
+    d = ImageDraw.Draw(im)
+    for r in range(6):
+        for c in range(16):
+            x = (c + (0.5 if r % 2 else 0)) / 16 * w
+            y = (r + 0.5) / 6 * 0.58 * h
+            d.polygon([((x) * SS, (y - 3.5) * SS), ((x + 3.5) * SS, y * SS), (x * SS, (y + 3.5) * SS), ((x - 3.5) * SS, y * SS)], outline=hexrgb('#c8c4d4'), width=SS)
+    d.rectangle([0.72 * W, 0, 0.78 * W, 0.6 * H], fill=hexrgb('#2e3a6a'))
+    d.rectangle([0, 0.6 * H, W, 0.64 * H], fill=hexrgb('#d8382a'))
+    d.rectangle([0, 0.64 * H, W, H], fill=hexrgb('#2e3a6a'))
+    for i in range(16):
+        x = (i + 0.5) / 16 * W
+        d.line([x, 0.66 * H, x, H], fill=hexrgb('#222c54'), width=2 * SS)
+    return pa.down(im, w, h)
+
+
+def paint_shinobi_body():
+    """忍裝束（v 由上到下）：深藍黑、交叉的衿、0.5～0.58 桃紅腰帶、裾的細帶（脚絆）"""
+    w, h = 160, 96
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#2a3050') + (255,))
+    d = ImageDraw.Draw(im)
+    for sgn in (-1, 1):
+        d.line([(0.75 + sgn * 0.1) * W, 0, 0.75 * W, 0.4 * H], fill=hexrgb('#3e4670'), width=5 * SS)
+    d.rectangle([0, 0.5 * H, W, 0.58 * H], fill=hexrgb('#ff4fa0'))
+    for yy in (0.8, 0.9):
+        d.rectangle([0, yy * H, W, (yy + 0.025) * H], fill=hexrgb('#1a1e34'))
+    return pa.down(im, w, h)
+
+
+def paint_eboshi():
+    """烏帽子（u = 0.75 正面、v 由上到下）：黑漆＋細的橫向皺紋、正面朱色五芒星"""
+    w, h = 64, 48
+    im = pa.canvas(w, h, '#24222c')
+    d = ImageDraw.Draw(im)
+    for k in range(1, 8):
+        y = k / 8 * h * SS
+        d.line([0, y, w * SS, y + 2 * SS], fill=hexrgb('#34323e'), width=SS)
+    cx, cy, r = 0.75 * w, 0.62 * h, 5.5
+    pts = [(cx + r * math.sin(i * 4 * math.pi / 5) * 0.62, cy - r * math.cos(i * 4 * math.pi / 5)) for i in range(5)]
+    d.line([(x * SS, y * SS) for x, y in pts + pts[:1]], fill=hexrgb('#ff4a30'), width=int(1.6 * SS))
+    return pa.down(im, w, h)
+
+
+def paint_eye_monk(outer_left):
+    """退魔僧：深色虹彩＋長長往下垂的白眉（老和尚）"""
+    st = {'skin': SKIN, 'iris': [(0.0, '#0e0808'), (0.7, '#1c1210'), (1.0, '#2e1e18')], 'iglow': '#3a2620', 'lid': '#1a1010', 'brow': False}
+    im = pa.paint_eye(outer_left, st).resize((256 * SS, 320 * SS), Image.LANCZOS)
+    d = ImageDraw.Draw(im)
+    o = -1 if outer_left else 1
+    pts = [(128 - o * 100, 40), (128 + o * 40, 14), (128 + o * 118, 50), (128 + o * 124, 100), (128 + o * 70, 40)]
+    d.polygon([(x * SS, y * SS) for x, y in pts], fill=hexrgb('#f4f2ec'))
+    d.line([(x * SS, y * SS) for x, y in pts + pts[:1]], fill=hexrgb('#8a8478'), width=5 * SS)  # 描邊：白眉在膚色上才看得到
+    return pa.down(im, 256, 320)
+
+
+def paint_drumhead():
+    w = h = 128
+    im = pa.canvas(w, h, '#efe2c4')
+    d = ImageDraw.Draw(im)
+    pa.ellipse(d, 64, 64, 60, 60, outline=hexrgb('#a88a5a'), width=3 * SS)
+    for i in range(16):
+        a = i * 2 * math.pi / 16
+        pa.ellipse(d, 64 + 55 * math.cos(a), 64 + 55 * math.sin(a), 3, 3, fill=hexrgb('#5a4430'))
+    pa.tomoe(d, 64, 64, 30, 30, hexrgb('#c83020'))
+    return pa.down(im, w, h)
+
+
+def paint_drumbody():
+    w, h = 192, 64
+    im = pa.vgrad(w * SS, h * SS, [(0.0, '#a82a1e'), (0.5, '#d8402c'), (1.0, '#a82a1e')])
+    d = ImageDraw.Draw(im)
+    for yy in (0.12, 0.88):
+        for i in range(24):
+            pa.ellipse(d, (i + 0.5) / 24 * w, yy * h, 2.4, 2.4, fill=hexrgb('#ffd466'))
+    return pa.down(im, w, h)
+
+
+def paint_happi():
+    """法被（u = 0.75 正面；v 由上到下）：鼠色＋白色的襟（正面兩條直帶）、0.55～0.62 紅帶、0.62～1 深色股引"""
+    w, h = 256, 128
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#7c7c88') + (255,))
+    d = ImageDraw.Draw(im)
+    for sgn in (-1, 1):
+        d.rectangle([(0.75 + sgn * 0.035 - 0.022) * W, 0, (0.75 + sgn * 0.035 + 0.022) * W, 0.55 * H], fill=hexrgb('#f6f2e8'))
+    # 背後的大白圈（祭りの法被の背紋）
+    pa.ellipse(d, 0.25 * w, 0.28 * h, 0.07 * w, 0.2 * h, outline=hexrgb('#f6f2e8'), width=4 * SS)
+    d.rectangle([0, 0.55 * H, W, 0.62 * H], fill=hexrgb('#d8382a'))
+    d.rectangle([0, 0.62 * H, W, H], fill=hexrgb('#34323c'))
+    return pa.down(im, w, h)
+
+
+def paint_kabuto():
+    """兜的鉢（u 繞一圈、v 由頂到下緣）：鐵黑＋直向的筋（每圈 16 條）＋一排鉚釘、下緣金邊"""
+    w, h = 256, 128
+    im = pa.vgrad(w * SS, h * SS, [(0.0, '#3a3c48'), (0.8, '#2a2c36'), (1.0, '#22242c')])
+    d = ImageDraw.Draw(im)
+    for i in range(16):
+        x = (i + 0.5) / 16 * w * SS
+        d.line([x, 0, x, 0.88 * h * SS], fill=hexrgb('#5a5e70'), width=3 * SS)
+        for yy in (0.3, 0.55, 0.8):
+            pa.ellipse(d, (i + 0.5) / 16 * w, yy * h, 1.8, 1.8, fill=hexrgb('#8a90a4'))
+    d.rectangle([0, 0.88 * h * SS, w * SS, h * SS], fill=hexrgb('#ffd466'))
+    return pa.down(im, w, h)
+
+
+def paint_taimasou_body():
+    """退魔僧（u = 0.75 正面；v 由上到下）：紫衣、金色袈裟（正面從左肩斜到右腰的寬帶＋田相的格子）、白襟、裾的褶"""
+    w, h = 512, 256
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#6a48a8') + (255,))
+    d = ImageDraw.Draw(im)
+    for i in range(40):
+        x = (i + 0.5) / 40 * W
+        d.line([x, 0.6 * H, x, H], fill=hexrgb('#523688'), width=2 * SS)
+    gold, line = hexrgb('#f0c040'), hexrgb('#a87818')
+    for poly in ([(0.84, 0), (1.0, 0), (0.72, 0.7), (0.56, 0.7)], [(0.0, 0), (0.16, 0), (0.44, 0.7), (0.28, 0.7)]):
+        d.polygon([(x * W, y * H) for x, y in poly], fill=gold)
+    # 田相：袈裟上的格子（斜帶裡的橫線＋沿帶的縱線）
+    for k in range(1, 7):
+        t = k / 7
+        for (x0, x1) in ((0.92, 0.64), (0.08, 0.36)):
+            xa = x0 + (x1 - x0) * t
+            d.line([(xa - 0.08) * W, t * 0.7 * H, (xa + 0.08) * W, t * 0.7 * H], fill=line, width=3 * SS)
+    d.rectangle([0, 0, W, 0.05 * H], fill=hexrgb('#f4f0e6'))
+    return pa.down(im, w, h)
+
+
+def paint_jinbaori():
+    """獵河武士（u = 0.75 正面；v 由上到下）：深青的陣羽織（金邊），正面 u 0.66～0.84 敞開露出黑漆胴＋紅編繩；背後白色家紋（丸に波）；
+    0.62～0.68 金色腰帶、0.68～1 草摺（黑漆＋紅編繩）"""
+    w, h = 512, 256
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#24467e') + (255,))
+    d = ImageDraw.Draw(im)
+    gold = hexrgb('#ffd466')
+    # 前面敞開：黑漆胴＋紅編繩
+    d.rectangle([0.66 * W, 0, 0.84 * W, 0.62 * H], fill=hexrgb('#22222a'))
+    for k in range(1, 6):
+        y = k / 6 * 0.62 * H
+        d.line([0.66 * W, y, 0.84 * W, y], fill=hexrgb('#3a3a48'), width=3 * SS)
+    for i in range(6):
+        x = (0.66 + (i + 0.5) / 6 * 0.18) * W
+        d.line([x, 0, x, 0.62 * H], fill=hexrgb('#e0403a'), width=3 * SS)
+    for x in (0.66, 0.84):
+        d.rectangle([(x - 0.008) * W, 0, (x + 0.008) * W, 0.62 * H], fill=gold)
+    d.rectangle([0, 0.6 * H, W, 0.62 * H], fill=gold)
+    # 背後的家紋：白色的圓＋三道波
+    cx, cy, r = 0.25 * w, 0.3 * h, 0.075 * w
+    white = hexrgb('#f4f2ec')
+    pa.ellipse(d, cx, cy, r, r * 1.1, outline=white, width=5 * SS)
+    for k in (-1, 0, 1):
+        yy = cy + k * r * 0.4
+        d.arc([(cx - r * 0.7) * SS, (yy - r * 0.3) * SS, (cx) * SS, (yy + r * 0.3) * SS], 180, 360, fill=white, width=4 * SS)
+        d.arc([(cx) * SS, (yy - r * 0.3) * SS, (cx + r * 0.7) * SS, (yy + r * 0.3) * SS], 0, 180, fill=white, width=4 * SS)
+    d.rectangle([0, 0.62 * H, W, 0.68 * H], fill=gold)
+    d.rectangle([0, 0.68 * H, W, H], fill=hexrgb('#22222a'))
+    for i in range(12):
+        x = i / 12 * W
+        d.line([x, 0.68 * H, x, H], fill=hexrgb('#101016'), width=4 * SS)
+    for yy in (0.78, 0.9):
+        d.rectangle([0, yy * H, W, (yy + 0.03) * H], fill=hexrgb('#e0403a'))
+    return pa.down(im, w, h)
+
+
 def paint(out_dir):
     pa.rng = np.random.default_rng(11)
     atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
@@ -274,6 +478,9 @@ def paint(out_dir):
         ('dou', paint_dou()), ('kasa', paint_kasa()), ('shield', paint_shield()), ('sode', paint_sode()),
         ('eyeL_plain', paint_eye_plain(True)), ('eyeR_plain', paint_eye_plain(False)), ('mouth_shout', paint_mouth_shout()),
         ('tenugui', paint_tenugui()), ('yumi_body', paint_yumi_body()), ('nora', paint_nora()),
+        ('sohei_body', paint_sohei_body()), ('kariginu', paint_kariginu()), ('shinobi_body', paint_shinobi_body()), ('eboshi', paint_eboshi()),
+        ('eyeL_monk', paint_eye_monk(True)), ('eyeR_monk', paint_eye_monk(False)), ('drumhead', paint_drumhead()), ('drumbody', paint_drumbody()),
+        ('happi', paint_happi()), ('kabuto', paint_kabuto()), ('taimasou_body', paint_taimasou_body()), ('jinbaori', paint_jinbaori()),
     ]
     for key, img in cells:
         x, y, w, h = ENEMY_ATLAS[key]
@@ -338,7 +545,8 @@ def face(b, eye='stern', mouth='frown', eye_x=0.09, eye_z=0.8, eye_w=0.09, eye_h
     A = ENEMY_ATLAS
     for sx in (-1, 1):
         decal_lite(b, 'eye', sx * eye_x, eye_z, eye_w, eye_h, A[('eyeR_' if sx > 0 else 'eyeL_') + eye])
-    decal_lite(b, 'mouth', 0.0, mouth_z, mouth_w, mouth_h, A['mouth_' + mouth])
+    if mouth:  # None = 嘴被布遮住（僧兵的裹頭、忍者的覆面）
+        decal_lite(b, 'mouth', 0.0, mouth_z, mouth_w, mouth_h, A['mouth_' + mouth])
 
 
 def body_base(b, hair_color, head_seg=(12, 7), hair_seg=(12, 8)):
@@ -468,6 +676,301 @@ def build_villager():
     b.box('hoe', (0.15, 0.24, 0.03), (hoe_x, hoe_y - 0.1, 1.06), '#c6ccd4', None, rot=(-1.0, 0, 0))
     tri_report(b)
     return B.finish_enemy(b, VILLAGER_SPEC, '村人', 'Villager', 'villager.glb')
+
+
+def shell_below(b, name, zline, color, seg=(12, 8), grow=1.08):
+    """包住頭「下半部」的一片布（裹頭、忍者的覆面）：比頭大一點的橢球，只留 z 低於 zline 的面（眼睛以下、整圈）"""
+    import bmesh
+    r = B.HR * grow
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg[0], v_segments=seg[1], radius=r)
+    dead = [f for f in bm.faces if all(B.HC_Z + v.co.z * B.HS[2] > zline for v in f.verts)]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    for v in list(bm.verts):
+        if not v.link_faces:
+            bm.verts.remove(v)
+    # 上緣貼齊 zline（不然是鋸齒）
+    for v in bm.verts:
+        if B.HC_Z + v.co.z * B.HS[2] > zline:
+            zl = (zline - B.HC_Z) / B.HS[2]
+            den = math.sqrt(max(r * r - v.co.z ** 2, 1e-9))
+            k = math.sqrt(max(r * r - zl * zl, 0.0)) / den
+            v.co.x *= k
+            v.co.y *= k
+            v.co.z = zl
+    return b._finish(bm, name, color, None, (0, 0, B.HC_Z), (0, 0, 0), B.HS)
+
+
+SOHEI_SPEC = {'head': ['head'], 'hair': ['hood'], 'eyes': ['eye'], 'max_tris': 700}
+
+
+def build_sohei():
+    """僧兵（D105，護法）：白色裹頭（頭巾包住頭與下半臉，只露出眼睛）、墨黑僧衣＋芥子黃袈裟、白帶、右手比人高的薙刀（彎刃）。
+    頂視角的記號＝整顆白頭；輪廓＝長柄＋彎刃。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    b.uv(cyl('sohei_body')).lathe('robe', [(0.28, 0.17), (0.265, 0.3), (0.275, 0.44), (0.25, 0.57), (0.12, 0.66)], (0, 0, 0), B.WHITE, None, seg=10, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.085), '#2a2628', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    px, py = 0.33, -0.1
+    for sx in (-1, 1):
+        sh = (sx * 0.22, 0.0, 0.55)
+        hand = (px, py, 0.42) if sx > 0 else (0.1, -0.26, 0.5)  # 左手在胸前、也握著薙刀的柄
+        rod(b, 'arm', sh, hand, 0.08, 0.065, '#3a3842', None, seg=6, caps=False)
+        b.sphere('hand', 0.065, hand, B.V_SKIN, None, seg=4, rings=3)
+    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=12, rings=7)
+    face(b, mouth=None)
+    white = '#d6e2f6'  # 冷白：暖白在暖色的光下偏粉，頂視角像光頭（轉檯圖看到的）
+    B.hair_shell(b, 'hood', B.hood_line, white, seg=(12, 8), grow=1.1)
+    shell_below(b, 'mask', 0.742, white, seg=(12, 8), grow=1.1)
+    # 薙刀：長柄（斜立在右手）＋彎的刃（兩段，往前彎）＋鍔
+    top = (px, py - 0.06, 1.42)
+    rod(b, 'pole', (px, py + 0.04, 0.17), top, 0.022, 0.022, '#4a2e20', None, seg=5, caps=False)
+    b.sphere('tsuba', 0.045, top, '#c8a040', None, scale=(1, 1, 0.4), seg=5, rings=3)
+    m = (px, py - 0.1, 1.62)
+    tip = (px, py - 0.24, 1.78)
+    rod(b, 'blade', top, m, 0.04, 0.032, '#e6ecf2', None, seg=4, caps=False)
+    rod(b, 'blade', m, tip, 0.032, 0.004, '#e6ecf2', None, seg=4)
+    tri_report(b)
+    return B.finish_enemy(b, SOHEI_SPEC, '僧兵', 'Sohei', 'sohei.glb')
+
+
+SHINOBI_SPEC = {'head': ['head'], 'hair': ['hood'], 'eyes': ['eye'], 'max_tris': 700}
+
+
+def build_shinobi():
+    """忍者（D105，衝刺）：深藍黑的忍裝束（瘦一號）、頭巾包住頭與下半臉（只露眼睛）、桃紅的鉢巻＋兩條長飄帶、桃紅腰帶、
+    背上斜背的忍刀（柄在右肩上）、右手反握的苦無。頂視角的記號＝桃紅的鉢巻與飄帶；輪廓＝瘦小＋肩上的刀柄。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    b.uv(cyl('shinobi_body')).lathe('robe', [(0.22, 0.17), (0.215, 0.3), (0.235, 0.44), (0.215, 0.57), (0.11, 0.65)], (0, 0, 0), B.WHITE, None, seg=10, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.08, (sx * 0.1, -0.03, 0.085), '#1e2236', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    for sx in (-1, 1):
+        sh = (sx * 0.19, 0.0, 0.54)
+        hand = (0.27, -0.14, 0.4) if sx > 0 else (-0.26, -0.06, 0.38)
+        rod(b, 'arm', sh, hand, 0.065, 0.055, '#2a3050', None, seg=6, caps=False)
+        b.sphere('hand', 0.06, hand, '#2a3050', None, seg=4, rings=3)  # 手甲（深色）
+    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=12, rings=7)
+    face(b, mouth=None)
+    navy = '#2e3456'
+    B.hair_shell(b, 'hood', B.hood_line, navy, seg=(12, 8), grow=1.1)
+    shell_below(b, 'mask', 0.742, navy, seg=(12, 8), grow=1.1)
+    pink = '#ff4fa0'
+    b.torus('band', B.HR * 1.12, 0.045, (0, 0, B.HC_Z + B.HR * 0.42), pink, None, rot=(-0.12, 0, 0), seg=10, tube=3, scale=(B.HS[0], B.HS[1], 1))
+    for sx in (-1, 1):
+        rod(b, 'tail', (sx * 0.03, B.HR * 1.08, B.HC_Z + 0.12), (sx * 0.16, B.HR * 1.7, B.HC_Z - 0.06), 0.03, 0.02, pink, None, seg=4, caps=False)
+    # 忍刀：背上斜背（柄從右肩上露出來）
+    rod(b, 'saya', (-0.18, 0.24, 0.3), (0.16, 0.26, 0.86), 0.03, 0.03, '#141420', None, seg=5, caps=False)
+    rod(b, 'tsuka', (0.16, 0.26, 0.86), (0.25, 0.27, 1.02), 0.026, 0.026, '#7a2a50', None, seg=4)
+    # 苦無：右手反握，刃朝下前方
+    hx, hy, hz = 0.27, -0.14, 0.4
+    rod(b, 'kunai', (hx, hy, hz), (hx + 0.02, hy - 0.06, hz - 0.2), 0.03, 0.002, '#c8d0dc', None, seg=4)
+    b.sphere('pommel', 0.025, (hx - 0.01, hy + 0.02, hz + 0.06), '#c8d0dc', None, seg=4, rings=3)  # 苦無尾端的環（環要 36 個三角形，用一顆小球代替）
+    tri_report(b)
+    return B.finish_enemy(b, SHINOBI_SPEC, '忍者', 'Shinobi', 'shinobi.glb')
+
+
+ONMYOJI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'max_tris': 700}
+
+
+def build_onmyoji():
+    """陰陽師（D105，紅圈）：白狩衣（淡灰菱紋、胸前紺、紅色當帶）＋紺袴、兩邊垂下的寬袖、高高的黑烏帽子（正面朱色五芒星）、
+    右手前面一張符（白紙紅字）。頂視角的記號＝兩塊白袖＋黑帽子；輪廓＝高帽子。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    b.uv(cyl('kariginu')).lathe('robe', [(0.29, 0.17), (0.27, 0.3), (0.27, 0.44), (0.25, 0.57), (0.12, 0.66)], (0, 0, 0), B.WHITE, None, seg=10, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.085), '#20202a', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    for sx in (-1, 1):
+        # 寬袖：肩膀垂到腰（白；袖括りの紅紐要 72 個三角形，超過預算，不做——紅色靠當帶與符）
+        b.sphere('sleeve', 0.16, (sx * 0.31, 0.02, 0.4), '#f4f2f8', None, scale=(0.6, 0.95, 1.2), seg=8, rings=5)
+    hand = (0.24, -0.27, 0.48)
+    b.sphere('hand', 0.06, hand, B.V_SKIN, None, seg=4, rings=3)
+    rod(b, 'wrist', (0.3, -0.05, 0.42), hand, 0.06, 0.05, '#f4f2f8', None, seg=5, caps=False)
+    body_base(b, '#2e2426')
+    face(b, eye='plain', mouth='frown')
+    # 立烏帽子：頭頂往上、往後微斜的高帽子（前後扁、上面圓；第一版收成尖頂，像巫師帽），底部壓進頭髮
+    b.uv(cyl('eboshi')).lathe('eboshi', [(0.2, 0.0), (0.2, 0.15), (0.185, 0.3), (0.14, 0.41), (0.0, 0.46)], (0, 0.04, B.HC_Z + B.HR * 0.62), B.WHITE, None, seg=8, rot=(0.2, 0, 0), scale=(1, 0.72, 1), close_top=False, close_bottom=False)
+    # 符：右手前面一張豎著的白紙（紅字畫在頂點色上：中間一條紅）
+    b.box('ofuda', (0.1, 0.012, 0.22), (0.24, -0.33, 0.58), '#f8f2dc', None, rot=(0.15, 0, 0.2))
+    b.box('seal', (0.03, 0.016, 0.14), (0.24, -0.335, 0.58), '#d8382a', None, rot=(0.15, 0, 0.2))
+    tri_report(b)
+    return B.finish_enemy(b, ONMYOJI_SPEC, '陰陽師', 'Onmyoji', 'onmyoji.glb')
+
+
+TAIKO_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'max_tris': 700}
+
+
+def disc(b, name, r, loc, rot, rect, color=None, seg=12):
+    """一片圓（鼓皮）：貼圖那一格對應整個圓"""
+    b.uv(('fn', lambda co: rect_uv(rect, co.x / (2 * r) + 0.5, 0.5 - co.y / (2 * r))))
+    return b.lathe(name, [(r, 0.0), (0.0, 0.0)], loc, color or B.WHITE, None, seg=seg, rot=rot, close_top=False, close_bottom=False)
+
+
+def build_taiko():
+    """太鼓兵（D105，鼓舞）：鼠色的法被（白襟、背後白圈、紅帶）＋深色股引、紅鉢巻、胸前掛一面太鼓（朱漆鼓身、金鉚釘；
+    鼓皮朝上前方，玩家從正面與頂視角都看得到米白的鼓皮＋三巴紋）、兩手各一根鼓槌舉起來。頂視角的記號＝鼓皮。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    A = ENEMY_ATLAS
+    b.uv(cyl('happi')).lathe('robe', [(0.27, 0.17), (0.255, 0.3), (0.27, 0.44), (0.25, 0.57), (0.12, 0.66)], (0, 0, 0), B.WHITE, None, seg=10, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.085), '#2a2830', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    for sx in (-1, 1):
+        sh = (sx * 0.21, 0.0, 0.55)
+        hand = (sx * 0.29, -0.24, 0.62)
+        rod(b, 'arm', sh, hand, 0.07, 0.06, '#7c7c88', None, seg=6, caps=False)
+        b.sphere('hand', 0.065, hand, B.V_SKIN, None, seg=4, rings=3)
+        # 鼓槌：往上斜舉（準備打下去）
+        rod(b, 'bachi', hand, (sx * 0.36, -0.36, 0.9), 0.025, 0.03, '#c89a62', None, seg=4)
+    body_base(b, '#2e2426')
+    face(b, mouth='shout', mouth_h=0.04)
+    b.torus('band', B.HR * 1.06, 0.036, (0, 0, B.HC_Z + B.HR * 0.36), '#e0382a', None, rot=(-0.12, 0, 0), seg=10, tube=3, scale=(B.HS[0], B.HS[1], 1))
+    # 太鼓：掛在胸前、鼓皮朝上前方（Rx(0.65)：z 軸 → (0, -0.6, 0.8)）。第一版背在背上：敵人是面對玩家走過來的，鼓被頭擋住、頂視角看不到鼓皮
+    ax = 0.65
+    c = (0.0, -0.33, 0.4)
+    depth, r = 0.16, 0.23
+    b.uv(cyl('drumbody')).cone('drum', r, r, depth, c, B.WHITE, None, rot=(ax, 0, 0), seg=12, caps=False)
+    n = (0.0, -math.sin(ax), math.cos(ax))
+    disc(b, 'skin', r, (c[0], c[1] + n[1] * depth / 2, c[2] + n[2] * depth / 2), (ax, 0, 0), A['drumhead'])
+    disc(b, 'skin', r, (c[0], c[1] - n[1] * depth / 2, c[2] - n[2] * depth / 2), (ax + math.pi, 0, 0), A['drumhead'])
+    # 揹帶：兩肩到鼓
+    for sx in (-1, 1):
+        rod(b, 'strap', (sx * 0.15, -0.12, 0.6), (sx * 0.2, -0.3, 0.45), 0.02, 0.02, '#5a3a22', None, seg=4, caps=False)
+    tri_report(b)
+    return B.finish_enemy(b, TAIKO_SPEC, '太鼓兵', 'Taiko', 'taiko.glb')
+
+
+# 頭目（遊戲裡放大 2.4 倍）：分段比較細（輪廓在畫面上大很多）；上限 6000（docs/37 第 3 節），這裡給 3000
+TAIMASOU_SPEC = {'head': ['head'], 'hair': [], 'eyes': ['eye'], 'mouth': ['mouth'], 'bald': True, 'max_tris': 3000}
+
+
+def build_taimasou():
+    """退魔僧（第 1 關頭目，D105）：光頭、白色長壽眉、紫衣＋金色袈裟（田相）＋左胸的金色袈裟環、寬袖（金色袖口）、
+    脖子一圈大念珠（中間一顆金珠）、右手錫杖（頂端金色的大環＋四個小環）、白足袋＋一本歯の高下駄。
+    頂視角的記號＝金色袈裟＋錫杖的金環。比小兵華麗一階（主 session：頭目是最顯眼的角色）。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    b.uv(cyl('taimasou_body')).lathe('robe', [(0.31, 0.17), (0.3, 0.26), (0.29, 0.36), (0.3, 0.46), (0.27, 0.56), (0.2, 0.63), (0.12, 0.67)], (0, 0, 0), B.WHITE, None, seg=24, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.09, (sx * 0.12, -0.03, 0.11), '#f2eee4', None, scale=(1, 1.35, 1.0), seg=8, rings=5)  # 白足袋
+        # 高下駄（一本歯：修驗的感覺）＋紅鼻緒
+        b.box('geta', (0.15, 0.3, 0.035), (sx * 0.12, -0.03, 0.05), '#8a6038', None)
+        b.box('tooth', (0.13, 0.05, 0.05), (sx * 0.12, -0.03, 0.017), '#6a4828', None)
+        b.sphere('sleeve', 0.17, (sx * 0.33, -0.02, 0.42), '#6a48a8', None, scale=(0.62, 0.95, 1.2), seg=12, rings=8)
+        # 袖口的金邊
+        b.torus('cuff', 0.085, 0.016, (sx * 0.35, -0.06, 0.25), '#f0c040', None, rot=(1.1, 0, sx * 0.2), seg=12, tube=4, scale=(1, 0.8, 1))
+    staff_x, staff_y = 0.4, -0.14
+    hands = [(staff_x, staff_y, 0.44), (-0.12, -0.27, 0.5)]  # 左手在胸前（合掌的手勢）
+    for hnd in hands:
+        b.sphere('hand', 0.07, hnd, B.V_SKIN, None, seg=8, rings=6)
+    rod(b, 'wrist', (0.34, -0.06, 0.42), hands[0], 0.07, 0.06, '#6a48a8', None, seg=8, caps=False)
+    rod(b, 'wrist', (-0.3, -0.08, 0.42), hands[1], 0.07, 0.06, '#6a48a8', None, seg=8, caps=False)
+    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=24, rings=16)
+    # 袈裟環：左胸上一個金色的環（袈裟的扣）
+    b.torus('kan', 0.06, 0.016, (-0.12, -0.255, 0.5), '#f0c040', None, rot=(math.pi / 2 - 0.3, 0, 0), seg=14, tube=4)
+    face(b, eye='monk', mouth='frown', eye_h=0.12, eye_z=0.83, mouth_z=0.71)  # 光頭：稽核的「髮際線」是頭頂，眼睛要高一點
+    # 念珠：脖子一圈 12 顆深褐的大珠＋正面一顆金珠（珠子要互相碰到，不然稽核的懸空零件會抓）
+    for i in range(12):
+        a = math.radians(i * 30)
+        col = '#f0c040' if i == 0 else '#4a2c1c'
+        b.sphere('bead', 0.06 if i else 0.07, (0.22 * math.sin(a), -0.2 * math.cos(a), 0.6 - 0.05 * math.cos(a)), col, None, seg=6, rings=4)
+    # 錫杖：長杖＋頂端的金色大環＋四個小環＋寶珠
+    rod(b, 'staff', (staff_x, staff_y, 0.17), (staff_x, staff_y, 1.42), 0.026, 0.024, '#5a3a22', None, seg=8, caps=False)
+    top = (staff_x, staff_y, 1.55)
+    b.torus('ring', 0.13, 0.02, top, '#f0c040', None, rot=(math.pi / 2, 0, 0), seg=16, tube=4)
+    for k, dx in enumerate((-0.11, -0.05, 0.05, 0.11)):
+        b.torus('ringlet', 0.04, 0.01, (staff_x + dx, staff_y, top[2] - 0.05 - 0.02 * (abs(dx) < 0.08)), '#f0c040', None, rot=(math.pi / 2, 0, 0), seg=8, tube=3)
+    b.sphere('jewel', 0.04, (staff_x, staff_y, top[2] + 0.14), '#f0c040', None, seg=8, rings=5)
+    tri_report(b)
+    return B.finish_enemy(b, TAIMASOU_SPEC, '退魔僧', 'Taimasou', 'taimasou.glb')
+
+
+KAWAGARI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'max_tris': 3000, 'loose_ok': ['knot']}
+
+
+def build_kawagari():
+    """獵河武士（第 2 關頭目，D105）：兜（鐵黑的鉢、金色鍬形、日輪＋三日月の前立、吹返し、往外張的錣）、深青陣羽織（金色衣領、金邊、背後白色波紋家紋）、
+    前面露出黑漆胴＋紅編繩、草摺、大袖、金邊的籠手、右手扛著的大太刀（白柄、金鍔、長刃靠在右肩）、左腰的打刀、左肩一圈捲起來的網。
+    頂視角的記號＝金色鍬形＋深青陣羽織；輪廓＝兜的角＋肩上的長刀與網。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    A = ENEMY_ATLAS
+    b.uv(cyl('jinbaori')).lathe('robe', [(0.3, 0.17), (0.29, 0.26), (0.27, 0.34), (0.29, 0.46), (0.27, 0.56), (0.2, 0.63), (0.12, 0.67)], (0, 0, 0), B.WHITE, None, seg=20, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.09, (sx * 0.12, -0.03, 0.09), '#22222a', None, scale=(1, 1.35, 1.1), seg=8, rings=5)
+        b.uv(('fn', lambda co: rect_uv(A['sode'], co.y / 0.24 + 0.5, 0.5 - co.z / 0.2)))
+        b.box('sode', (0.05, 0.24, 0.2), (sx * 0.3, 0.0, 0.5), B.WHITE, None, rot=(0, sx * 0.35, 0))
+    hands = [(0.3, -0.18, 0.5), (-0.3, -0.06, 0.4)]
+    for k, hnd in enumerate(hands):
+        sx = 1 if k == 0 else -1
+        rod(b, 'arm', (sx * 0.22, 0.0, 0.55), hnd, 0.075, 0.065, '#22222a', None, seg=8, caps=False)
+        b.sphere('hand', 0.07, hnd, B.V_SKIN, None, seg=8, rings=6)
+    body_base(b, '#2e2426', head_seg=(24, 16), hair_seg=(24, 16))
+    face(b, eye='stern', mouth='frown')
+    # 陣羽織的金色衣領
+    b.torus('collar', 0.15, 0.025, (0, -0.01, 0.635), '#ffd466', None, rot=(0.1, 0, 0), seg=16, tube=4)
+    # 籠手：前臂的鐵板（黑）＋金色的手甲邊
+    for k, hnd in enumerate(hands):
+        sx = 1 if k == 0 else -1
+        b.torus('kote', 0.06, 0.014, hnd, '#ffd466', None, rot=(1.2, 0, sx * 0.4), seg=10, tube=4)
+    # 腰の刀（打刀）：左腰斜插（黑鞘、白柄、金鍔）
+    rod(b, 'saya', (-0.24, -0.2, 0.36), (-0.2, 0.42, 0.22), 0.03, 0.026, '#141418', None, seg=6, caps=False)
+    rod(b, 'tsuka2', (-0.24, -0.2, 0.36), (-0.26, -0.38, 0.4), 0.028, 0.028, '#f0ece0', None, seg=6)
+    b.sphere('tsuba2', 0.05, (-0.24, -0.21, 0.36), '#ffd466', None, scale=(1, 0.35, 1), seg=8, rings=4)
+    # 兜：鉢（蓋住頭頂、前緣在眉毛上）＋往外張的錣（後面與兩側）＋吹返し＋金色鍬形＋前立
+    hz = B.HC_Z + 0.08
+    b.uv(cyl('kabuto')).lathe('kabuto', [(0.355, 0.0), (0.35, 0.08), (0.31, 0.17), (0.22, 0.26), (0.1, 0.31), (0.0, 0.32)], (0, 0.01, hz), B.WHITE, None, seg=20, rot=(-0.08, 0, 0), close_top=False, close_bottom=False)
+    sh = b.lathe('shikoro', [(0.345, 0.03), (0.4, -0.06), (0.45, -0.16)], (0, 0.02, hz + 0.01), '#24467e', None, seg=20, rot=(-0.08, 0, 0), close_top=False, close_bottom=False)
+    trim_front(sh, -0.12)  # 錣只在後面與兩側（第一版一整圈，前面那段把臉蓋住）
+    for sx in (-1, 1):
+        b.box('fukigaeshi', (0.04, 0.12, 0.1), (sx * 0.32, -0.2, hz + 0.03), '#ffd466', None, rot=(0, sx * -0.4, sx * 0.5))
+        # 鍬形：從額頭往上外張的兩根金角（V 字）
+        base = (sx * 0.06, -0.33, hz + 0.08)
+        rod(b, 'kuwagata', base, (sx * 0.2, -0.36, hz + 0.36), 0.03, 0.012, '#ffd466', None, seg=4)
+    # 前立：金色的半月（日輪の上に三日月）
+    b.sphere('maedate', 0.05, (0, -0.34, hz + 0.09), '#ffd466', None, scale=(1, 0.4, 1), seg=8, rings=5)
+    b.torus('crescent', 0.09, 0.018, (0, -0.35, hz + 0.16), '#ffd466', None, rot=(math.pi / 2, 0, 0), seg=16, tube=4)
+    # 大太刀：右手握著、刃靠在右肩往後上
+    grip = hands[0]
+    rod(b, 'tsuka', (grip[0], grip[1] - 0.04, grip[2] - 0.1), (grip[0], grip[1] + 0.03, grip[2] + 0.12), 0.03, 0.03, '#f0ece0', None, seg=6)
+    tsuba = (grip[0], grip[1] + 0.04, grip[2] + 0.14)
+    b.sphere('tsuba', 0.07, tsuba, '#ffd466', None, scale=(1, 0.35, 1), rot=(0.6, 0, 0), seg=8, rings=4)
+    rod(b, 'blade', tsuba, (grip[0] - 0.02, 0.52, 1.32), 0.035, 0.008, '#e6ecf2', None, seg=4, caps=False)
+    # 網：左肩扛一圈（往後斜）＋幾個結
+    net_c, net_r = (-0.26, 0.08, 0.66), 0.17
+    b.torus('net', net_r, 0.05, net_c, '#c8b48a', None, rot=(0.3, -1.2, 0), seg=14, tube=5)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        x, y, z = net_r * math.cos(a), net_r * math.sin(a), 0.0
+        rx, ry = 0.3, -1.2
+        y, z = y * math.cos(rx) - z * math.sin(rx), y * math.sin(rx) + z * math.cos(rx)
+        x, z = x * math.cos(ry) + z * math.sin(ry), -x * math.sin(ry) + z * math.cos(ry)
+        b.sphere('knot', 0.045, (net_c[0] + x, net_c[1] + y, net_c[2] + z), '#a8925e', None, seg=6, rings=4)
+    tri_report(b)
+    return B.finish_enemy(b, KAWAGARI_SPEC, '獵河武士', 'Kawagari', 'kawagari.glb')
+
+
+def trim_front(ob, ymax):
+    """刪掉零件前面（局部座標 y < ymax 的面；臉朝 -Y）"""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    dead = [f for f in bm.faces if f.calc_center_median().y < ymax]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    for v in list(bm.verts):
+        if not v.link_faces:
+            bm.verts.remove(v)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
 
 
 def rod(b, name, p1, p2, r1, r2, color, bone=None, seg=6, caps=True):
