@@ -165,7 +165,10 @@ export class RunView {
           monk?.dispose();
           return;
         }
-        this.world.upgradeProps(props);
+        this.world.upgradeProps(props, matchMedia('(hover: none) and (pointer: coarse)').matches);
+        // 村落的樹取代原本的球狀樹（實例化的兩次 draw call 拿掉）
+        if (Object.keys(props.village).length) this.ambience.hideTrees();
+        for (const g of Object.values(props.village)) g.dispose();
         props.lanternStone.dispose();
         props.lanternGlow.dispose();
         props.fence.dispose();

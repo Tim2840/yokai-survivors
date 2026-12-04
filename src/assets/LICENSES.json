@@ -115,6 +115,66 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/bamboo.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/hokora.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/ishigaki.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/kura.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/machiya.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/minka.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/pine.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/sakura.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/tawara.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/well.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/villager.glb": {
       "origin": "own",
       "license": "own",

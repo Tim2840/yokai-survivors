@@ -40,12 +40,15 @@ if (typeof document !== 'undefined') textures();
 
 const VERT_HEAD = /* glsl */ `
 attribute vec4 aSplat;
+attribute float aGlow;
 varying vec4 vSplat;
+varying float vGlow;
 varying vec3 vWPos;
 varying vec3 vWNrm;
 `;
 const VERT_BODY = /* glsl */ `
   vSplat = aSplat;
+  vGlow = aGlow;
   vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
   vWNrm = normalize(mat3(modelMatrix) * objectNormal);
 `;
@@ -58,7 +61,9 @@ uniform sampler2D uRock;
 uniform sampler2D uWood;
 uniform vec4 uTile;
 uniform float uGain;
+uniform float uGlow;
 varying vec4 vSplat;
+varying float vGlow;
 varying vec3 vWPos;
 varying vec3 vWNrm;
 vec3 triplanar(sampler2D t, vec3 p, vec3 w) {
@@ -74,7 +79,7 @@ const FRAG_BODY = /* glsl */ `
     vec3 acc = vec3(0.0);
     if (wg > 0.003) acc += wg * mix(texture2D(uGrass, top / uTile.x).rgb, texture2D(uGrass, top / (uTile.x * 3.7) + 0.37).rgb, 0.45);
     if (vSplat.x > 0.003) acc += vSplat.x * texture2D(uDirt, top / uTile.y).rgb;
-    if (vSplat.y > 0.003) acc += vSplat.y * texture2D(uStone, top / uTile.z).rgb;
+    if (vSplat.y > 0.003) acc += vSplat.y * triplanar(uStone, vWPos / uTile.z, an);
     if (vSplat.z > 0.003) acc += vSplat.z * triplanar(uRock, vWPos / uTile.w, an);
     if (vSplat.w > 0.003) acc += vSplat.w * triplanar(uWood, vWPos / (uTile.w * 0.5), an);
     diffuseColor.rgb *= acc * uGain;
@@ -97,25 +102,35 @@ export function worldMaterial(): THREE.Material {
       uTile: { value: new THREE.Vector4(WORLD_TEX.tile.grass, WORLD_TEX.tile.dirt, WORLD_TEX.tile.stone, WORLD_TEX.tile.rock) },
       // 頂點色已經乘了 1/LAYER_MEAN 補亮度的話，這裡就是 1
       uGain: { value: 1 },
+      uGlow: { value: WORLD_TEX.glow },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_HEAD}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_BODY}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_BODY}`);
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_BODY}`)
+      // 發光（窗戶的燈光、吊燈籠）：aGlow = 1 的頂點自己發光，亮度超過光暈門檻；和其他東西同一個網格、同一次 draw call
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;');
   };
   const prevKey = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${prevKey()}|splat`;
   return m;
 }
 
-/** 幾何加上 aSplat（全部同一個權重）：merge 前每個零件先呼叫 */
+/** 幾何加上 aSplat（全部同一個權重）＋不發光的 aGlow：merge 前每個零件先呼叫 */
 export function setSplat(g: THREE.BufferGeometry, w: [number, number, number, number]): THREE.BufferGeometry {
   const n = g.getAttribute('position').count;
   const a = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) a.set(w, i * 4);
   g.setAttribute('aSplat', new THREE.BufferAttribute(a, 4));
+  ensureGlow(g);
+  return g;
+}
+
+/** 沒有 aGlow 的幾何補一個全 0 的（同一個區塊合併時，每塊的屬性要一樣） */
+export function ensureGlow(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!g.getAttribute('aGlow')) g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
   return g;
 }
 

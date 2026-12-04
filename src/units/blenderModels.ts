@@ -25,6 +25,16 @@ import kawagariUrl from '../assets/models/kawagari.glb?inline';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import stoneLanternUrl from '../assets/models/stone-lantern.glb?inline';
 import fenceUrl from '../assets/models/fence.glb?inline';
+import minkaUrl from '../assets/models/village/minka.glb?inline';
+import machiyaUrl from '../assets/models/village/machiya.glb?inline';
+import kuraUrl from '../assets/models/village/kura.glb?inline';
+import hokoraUrl from '../assets/models/village/hokora.glb?inline';
+import ishigakiUrl from '../assets/models/village/ishigaki.glb?inline';
+import wellUrl from '../assets/models/village/well.glb?inline';
+import tawaraUrl from '../assets/models/village/tawara.glb?inline';
+import sakuraUrl from '../assets/models/village/sakura.glb?inline';
+import pineUrl from '../assets/models/village/pine.glb?inline';
+import bambooUrl from '../assets/models/village/bamboo.glb?inline';
 import { LAYER_MEAN } from '../art/worldMaterial';
 import monkAtlasUrl from '../assets/textures/chochin-atlas.png?inline';
 import monkGlowUrl from '../assets/textures/chochin-glow.png?inline';
@@ -248,7 +258,7 @@ export const BLENDER_ENEMIES: Record<string, { url: string; fire?: string }> = {
  * 場景道具（docs/37 第一批：石燈籠、木柵欄）：每個 .glb 依「發光／不發光」各合成一個幾何（原點在底部中心），給 worldView 依擺放位置複製、按區塊合併。
  * 頂點色的 alpha 記的是場景貼圖的哪一層（tools/blender/build.py 的 layer_color：0.125 + 0.25 × 層）→ 轉成 aSplat；顏色乘 1/LAYER_MEAN 補回貼圖的平均亮度。
  */
-async function propGeometry(url: string): Promise<{ solid: THREE.BufferGeometry; glow: THREE.BufferGeometry | null }> {
+async function propGeometry(url: string, inlineGlow = false): Promise<{ solid: THREE.BufferGeometry; glow: THREE.BufferGeometry | null }> {
   const { scene } = await load(url);
   scene.updateMatrixWorld(true);
   const solid: THREE.BufferGeometry[] = [];
@@ -261,7 +271,8 @@ async function propGeometry(url: string): Promise<{ solid: THREE.BufferGeometry;
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', g.getAttribute('position'));
     out.setAttribute('normal', g.getAttribute('normal'));
-    if (m.name.startsWith('Glow') || m.parent?.name.startsWith('Glow')) {
+    const isGlow = m.name.startsWith('Glow') || m.parent?.name.startsWith('Glow');
+    if (isGlow && !inlineGlow) {
       glowParts.push(out);
     } else {
       const src = g.getAttribute('color');
@@ -269,11 +280,14 @@ async function propGeometry(url: string): Promise<{ solid: THREE.BufferGeometry;
       const spl = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) {
         col.set([src.getX(i) / LAYER_MEAN, src.getY(i) / LAYER_MEAN, src.getZ(i) / LAYER_MEAN], i * 3);
-        const layer = Math.max(0, Math.min(3, Math.round((src.getW(i) - 0.125) / 0.25)));
-        spl[i * 4 + layer] = 1;
+        // alpha ≥ 0.95 = 草層（茅草、樹葉用它當紋理）：四個權重都是 0；發光的零件不貼紋理
+        const w = src.getW(i);
+        if (w < 0.95 && !isGlow) spl[i * 4 + Math.max(0, Math.min(3, Math.round((w - 0.125) / 0.25)))] = 1;
       }
       out.setAttribute('color', new THREE.BufferAttribute(col, 3));
       out.setAttribute('aSplat', new THREE.BufferAttribute(spl, 4));
+      // 發光（窗戶、吊燈籠，docs/37 第 7 節）：和建築同一個網格，著色器用 aGlow 讓它自己發光
+      out.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(isGlow ? 1 : 0), 1));
       solid.push(out);
     }
     g.dispose();
@@ -285,7 +299,27 @@ async function propGeometry(url: string): Promise<{ solid: THREE.BufferGeometry;
   return { solid: merged, glow: glowGeo };
 }
 
-export async function loadBlenderProps(): Promise<{ lanternStone: THREE.BufferGeometry; lanternGlow: THREE.BufferGeometry; fence: THREE.BufferGeometry }> {
+export async function loadBlenderProps(): Promise<{ lanternStone: THREE.BufferGeometry; lanternGlow: THREE.BufferGeometry; fence: THREE.BufferGeometry; village: Record<string, THREE.BufferGeometry> }> {
   const [lantern, fence] = await Promise.all([propGeometry(stoneLanternUrl), propGeometry(fenceUrl)]);
-  return { lanternStone: lantern.solid, lanternGlow: lantern.glow!, fence: fence.solid };
+  const village: Record<string, THREE.BufferGeometry> = {};
+  await Promise.all(
+    Object.entries(VILLAGE_URLS).map(async ([k, url]) => {
+      village[k] = (await propGeometry(url, true)).solid;
+    }),
+  );
+  return { lanternStone: lantern.solid, lanternGlow: lantern.glow!, fence: fence.solid, village };
 }
+
+/** 村落的建築、道具、樹（docs/37 第 7 節 A1；tools/blender/build.py 的 build_village） */
+const VILLAGE_URLS: Record<string, string> = {
+  minka: minkaUrl,
+  machiya: machiyaUrl,
+  kura: kuraUrl,
+  hokora: hokoraUrl,
+  ishigaki: ishigakiUrl,
+  well: wellUrl,
+  tawara: tawaraUrl,
+  sakura: sakuraUrl,
+  pine: pineUrl,
+  bamboo: bambooUrl,
+};

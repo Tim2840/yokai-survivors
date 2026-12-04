@@ -246,6 +246,25 @@ export function installDevApi(ctx: DevContext): void {
       return ((run()?.facing ?? 0) * 180) / Math.PI;
     },
     /** 鏡頭的朝向與俯仰（度；測試與截圖用，鏡頭會被夾在上下限內）；回傳實際值 */
+    /** 地圖俯瞰（只給截圖用，scripts/shots/map-overview.mjs）：不管俯仰與距離的上下限、拿掉霧、拉遠遠裁切面；這一局之後就不正常了，拍完要關掉頁面 */
+    overviewCamera: (yawDeg: number, pitchDeg: number, dist: number) => {
+      const r = ctx.renderer;
+      const D = Math.PI / 180;
+      const fog = r.scene.fog as import('three').Fog | null;
+      if (fog) {
+        fog.near = 1000;
+        fog.far = 2000;
+      }
+      r.camera.far = 1000;
+      r.camera.updateProjectionMatrix();
+      r.rig.yaw = yawDeg * D;
+      r.rig.pitch = pitchDeg * D;
+      r.rig.desiredDist = dist;
+      r.rig.dist = dist;
+      ctx.game.frame(1);
+      r.rig.pitch = pitchDeg * D;
+      r.rig.dist = dist;
+    },
     setCamera: (yawDeg?: number, pitchDeg?: number, dist?: number) => {
       const rig = ctx.renderer.rig;
       const D = Math.PI / 180;

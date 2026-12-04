@@ -942,6 +942,245 @@ def build_fence():
     return len(ob.data.polygons)
 
 
+
+# ── 古代日本的村落（docs/37 第 7 節 A1）：地圖外圈的建築、石垣、水井、米俵、樹 ──
+# 全部用場景貼圖材質（worldMaterial）；層：None = 草（茅草、樹葉也用它當紋理）、0 泥土（灰泥）、1 石板（石垣）、2 岩石（瓦）、3 木頭。
+# 名字以 Glow 開頭的零件 = 窗戶的燈光、吊燈籠（遊戲端用 aGlow 合併進同一個網格，不多一次 draw call）。
+PLASTER = '#e6dcc4'
+PLASTER_W = '#f2eee2'
+TIMBER = '#5c3e2a'
+TIMBER_L = '#8a6440'
+THATCH = '#b39456'
+THATCH_D = '#7d6438'
+KAWARA = '#525a6a'
+KAWARA_D = '#3a404c'
+FOUND = '#8d877a'
+WINDOW = '#ffb45a'
+LANTERN_RED = '#ff6a3a'
+
+
+def lay(h, layer=None):
+    """layer None = 草（alpha 1）"""
+    c = lib.hex_color(h)
+    return c if layer is None else (c[0], c[1], c[2], 0.125 + 0.25 * layer)
+
+
+DIRT, STONEL, ROCKL, WOODL2 = 0, 1, 2, 3
+
+
+def gable_roof(b, W, D, eave, ridge, color, over=0.45, thick=0.14, rows=3, ridge_color=None):
+    """切妻屋根：屋脊沿 X 軸；兩片屋面＋瓦的橫條＋屋脊"""
+    half = D / 2 + over
+    drop = (ridge - eave) / (D / 2)
+    ang = math.atan(drop)
+    ze = ridge - drop * half
+    ln = math.hypot(half, ridge - ze)
+    for sy in (-1, 1):
+        b.box('roof', (W + 2 * over, ln, thick), (0, sy * half / 2, (ridge + ze) / 2 + thick / 2), color, rot=(-sy * ang, 0, 0), bevel=0.02)
+        for k in range(rows):
+            t = (k + 0.6) / (rows + 0.3)
+            y = sy * half * t
+            z = ridge - drop * half * t + thick + 0.01
+            rod(b, 'tile', (-W / 2 - over, y, z), (W / 2 + over, y, z), 0.04, 0.04, color, None, seg=5)
+    rod(b, 'ridge', (-W / 2 - over - 0.05, 0, ridge + thick + 0.06), (W / 2 + over + 0.05, 0, ridge + thick + 0.06), 0.11, 0.11, ridge_color or color, None, seg=8)
+
+
+def walls(b, W, D, H, plaster=PLASTER, band=0.7):
+    """土壁＋木的柱與橫樑＋下半部的木板（腰板）＋石的基礎"""
+    b.box('found', (W + 0.3, D + 0.3, 0.26), (0, 0, 0.13), lay(FOUND, STONEL))
+    b.box('wall', (W, D, H), (0, 0, 0.26 + H / 2), lay(plaster, DIRT), bevel=0.02)
+    b.box('koshi', (W + 0.04, D + 0.04, band), (0, 0, 0.26 + band / 2), lay(TIMBER, WOODL2))
+    for x in (-W / 2, 0, W / 2):
+        for y in (-D / 2, D / 2):
+            b.box('post', (0.16, 0.16, H), (x, y, 0.26 + H / 2), lay(TIMBER, WOODL2))
+    for y in (-D / 2, D / 2):
+        b.box('beam', (W + 0.1, 0.17, 0.18), (0, y, 0.26 + H - 0.09), lay(TIMBER, WOODL2))
+
+
+def window(b, g, x, z, w, h, front_y, bars=4):
+    """發光的窗戶（障子透出的燈光）＋木格子"""
+    g.box('Glowwin', (w, 0.04, h), (x, front_y - 0.01, z), lay(WINDOW))
+    for k in range(bars + 1):
+        xx = x - w / 2 + w * k / bars
+        b.box('lattice', (0.045, 0.07, h + 0.06), (xx, front_y - 0.04, z), lay(TIMBER, WOODL2))
+    b.box('sill', (w + 0.12, 0.09, 0.06), (x, front_y - 0.04, z - h / 2 - 0.03), lay(TIMBER, WOODL2))
+    b.box('lintel', (w + 0.12, 0.09, 0.06), (x, front_y - 0.04, z + h / 2 + 0.03), lay(TIMBER, WOODL2))
+
+
+def hanging_lantern(b, g, pos, s=1.0):
+    p = Vector(pos)
+    rod(b, 'lhook', p + Vector((0, 0, 0.32 * s)), p + Vector((0, 0, 0.2 * s)), 0.012, 0.012, lay(TIMBER, WOODL2), None, seg=4)
+    b.cone('lcap', 0.09 * s, 0.11 * s, 0.05 * s, tuple(p + Vector((0, 0, 0.2 * s))), lay('#2b2530', WOODL2), seg=8)
+    b.cone('lcapb', 0.11 * s, 0.09 * s, 0.05 * s, tuple(p + Vector((0, 0, -0.2 * s))), lay('#2b2530', WOODL2), seg=8)
+    g.sphere('Glowlamp', 0.16 * s, tuple(p), lay(LANTERN_RED), scale=(1, 1, 1.25), seg=10, rings=7)
+
+
+def finish_prop(b, g, label, fname, max_tris):
+    audit.run_prop(b.parts + g.parts, {'max_tris': max_tris}, label)
+    obs = [b.join(fname.replace('-', '_'))]
+    if g.parts:
+        obs.append(g.join('Glow' + fname.replace('-', '_')))
+    lib.export_glb(OUT + '/village/' + fname + '.glb', obs, animations=False)
+    return sum(len(o.data.polygons) for o in obs)
+
+
+def build_minka():
+    """茅葺きの農家（6×4.2 公尺）：土壁＋木柱、厚厚的寄棟茅草屋頂（八角車削再壓扁成長方形，邊緣圓潤）、屋脊的棟、兩扇發光的窗"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    W, D, H = 6.0, 4.2, 2.0
+    walls(b, W, D, H)
+    window(b, g, -1.4, 1.35, 1.2, 0.7, -D / 2)
+    window(b, g, 1.5, 1.35, 0.9, 0.7, -D / 2, bars=3)
+    b.box('door', (1.0, 0.06, 1.55), (0.15, -D / 2 - 0.03, 0.26 + 0.78), lay(TIMBER_L, WOODL2))
+    eave = 0.26 + H - 0.05
+    roof = b.lathe('thatch', [(1.0, 0.0), (1.0, 0.22), (0.62, 1.3), (0.2, 2.15), (0.0, 2.25)], (0, 0, eave), lay(THATCH), seg=8, rot=(0, 0, math.pi / 8), scale=((W / 2 + 0.7) / 0.924, (D / 2 + 0.7) / 0.924, 1))
+    b.box('mune', (W * 0.55, 0.55, 0.32), (0, 0, eave + 2.05), lay(THATCH_D), bevel=0.08)
+    for x in (-W * 0.22, 0, W * 0.22):
+        rod(b, 'munepin', (x, -0.3, eave + 2.1), (x, 0.3, eave + 2.1), 0.05, 0.05, lay(TIMBER, WOODL2), None, seg=5)
+    return finish_prop(b, g, '農家（茅草）', 'minka', 1000)
+
+
+def build_machiya():
+    """瓦屋頂的町屋（5×4 公尺、兩層樓的低矮版）：正面整排格子窗透出燈光、屋簷下吊一盞紅燈籠"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    W, D, H = 5.0, 4.0, 2.4
+    walls(b, W, D, H, band=0.5)
+    window(b, g, -1.05, 1.3, 1.7, 0.85, -D / 2, bars=5)
+    window(b, g, 1.25, 1.3, 1.3, 0.85, -D / 2, bars=4)
+    window(b, g, 0.0, 2.25, 3.2, 0.32, -D / 2, bars=6)
+    b.box('noren', (0.9, 0.05, 0.55), (1.25, -D / 2 - 0.12, 2.05), lay('#2c3a6a', DIRT))
+    gable_roof(b, W, D, 0.26 + H, 0.26 + H + 1.25, lay(KAWARA, ROCKL), over=0.55, rows=2, ridge_color=lay(KAWARA_D, ROCKL))
+    # 一樓的小屋簷（庇）
+    b.box('hisashi', (W + 0.3, 0.9, 0.08), (0, -D / 2 - 0.42, 1.95), lay(KAWARA, ROCKL), rot=(0.32, 0, 0))
+    hanging_lantern(b, g, (-W / 2 + 0.35, -D / 2 - 0.62, 1.45))
+    return finish_prop(b, g, '町屋（瓦）', 'machiya', 1200)
+
+
+def build_kura():
+    """土藏（倉庫，3.6×3 公尺、高）：白灰泥、下半部深色、瓦屋頂、一個小鐵窗"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    W, D, H = 3.6, 3.0, 3.1
+    b.box('found', (W + 0.3, D + 0.3, 0.3), (0, 0, 0.15), lay(FOUND, STONEL))
+    b.box('wall', (W, D, H), (0, 0, 0.3 + H / 2), lay(PLASTER_W, DIRT), bevel=0.04)
+    b.box('namako', (W + 0.04, D + 0.04, 1.0), (0, 0, 0.8), lay('#3c3f48', ROCKL))
+    b.box('mado', (0.6, 0.1, 0.55), (0, -D / 2 - 0.02, 2.7), lay('#2b2530', WOODL2))
+    gable_roof(b, W, D, 0.3 + H, 0.3 + H + 1.0, lay(KAWARA, ROCKL), over=0.4, rows=2, ridge_color=lay(KAWARA_D, ROCKL))
+    return finish_prop(b, g, '土藏', 'kura', 800)
+
+
+def build_hokora():
+    """小社殿（2.2×1.8 公尺）：石的基壇、高床、木的社殿、大屋簷、屋脊上的千木與鰹木、兩盞吊燈籠"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    b.box('kidan', (3.0, 2.6, 0.45), (0, 0, 0.225), lay(FOUND, STONEL), bevel=0.04)
+    for x in (-0.95, 0.95):
+        for y in (-0.75, 0.75):
+            b.box('legs', (0.14, 0.14, 0.6), (x, y, 0.75), lay(TIMBER_L, WOODL2))
+    b.box('floor', (2.4, 2.0, 0.12), (0, 0, 1.1), lay(TIMBER_L, WOODL2))
+    b.box('body', (2.0, 1.6, 1.3), (0, 0, 1.8), lay('#b8452e', WOODL2), bevel=0.03)
+    b.box('doors', (1.0, 0.06, 0.95), (0, -0.82, 1.7), lay('#6a4630', WOODL2))
+    # 階梯：三段實心的台階（每段往下伸進下一段／基壇，彼此相交）
+    for (y0, y1, z0, z1) in ((-1.15, -1.45, 0.4, 1.06), (-1.4, -1.75, 0.3, 0.76), (-1.7, -2.05, 0.0, 0.46)):
+        b.box('step', (1.0, abs(y1 - y0), z1 - z0), (0, (y0 + y1) / 2, (z0 + z1) / 2), lay(TIMBER_L, WOODL2))
+    gable_roof(b, 2.0, 1.6, 2.45, 3.15, lay('#6e5a48', WOODL2), over=0.6, rows=2, ridge_color=lay(TIMBER, WOODL2))
+    for sx in (-1, 1):
+        x = sx * 1.6
+        rod(b, 'chigi', (x, -0.35, 3.0), (x, 0.35, 3.75), 0.045, 0.045, lay(TIMBER, WOODL2), None, seg=5)
+        rod(b, 'chigi', (x, 0.35, 3.0), (x, -0.35, 3.75), 0.045, 0.045, lay(TIMBER, WOODL2), None, seg=5)
+    for x in (-0.6, 0.0, 0.6):
+        rod(b, 'katsuogi', (x - 0.22, 0, 3.42), (x + 0.22, 0, 3.42), 0.07, 0.07, lay('#c9a24a', WOODL2), None, seg=6)
+    for sx in (-1, 1):
+        hanging_lantern(b, g, (sx * 1.05, -1.25, 2.0), 0.85)
+    return finish_prop(b, g, '小社殿', 'hokora', 1200)
+
+
+def build_ishigaki():
+    """石垣（一段 4 公尺、高 1.3、往後斜）：石板貼圖用三向投影會在牆面上看到石塊"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    b.box('ishi', (4.0, 1.2, 0.8), (0, 0.15, 0.4), lay('#9a9384', STONEL), bevel=0.05)
+    b.box('ishi2', (4.0, 1.0, 0.6), (0, 0.25, 1.0), lay('#948d7e', STONEL), bevel=0.05)
+    b.box('ishitop', (4.05, 0.9, 0.18), (0, 0.25, 1.32), lay('#7f7a6c', STONEL))
+    return finish_prop(b, g, '石垣', 'ishigaki', 400)
+
+
+def build_well():
+    """水井：石的井筒、兩根柱子撐一個小屋頂、吊桶"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    b.lathe('idozutsu', [(0.62, 0.0), (0.64, 0.7), (0.52, 0.74), (0.5, 0.45)], (0, 0, 0), lay('#8f897a', STONEL), seg=16)
+    for sx in (-1, 1):
+        b.box('idopost', (0.12, 0.12, 1.9), (sx * 0.7, 0, 0.95), lay(TIMBER, WOODL2))
+    rod(b, 'idobar', (-0.78, 0, 1.6), (0.78, 0, 1.6), 0.04, 0.04, lay(TIMBER, WOODL2), None, seg=6)
+    gable_roof(b, 1.5, 0.9, 1.85, 2.2, lay(KAWARA, ROCKL), over=0.25, rows=1)
+    rod(b, 'rope', (0.1, 0, 1.58), (0.1, 0, 1.0), 0.012, 0.012, lay('#c9b48a', WOODL2), None, seg=4)
+    b.lathe('oke', [(0.13, 0.82), (0.15, 1.02)], (0.1, 0, 0), lay(TIMBER_L, WOODL2), seg=10)
+    return finish_prop(b, g, '水井', 'well', 700)
+
+
+def build_tawara():
+    """米俵堆（五袋）＋兩個木桶：放在建築旁邊"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    for (x, y, z) in ((-0.38, 0, 0.28), (0.38, 0, 0.28), (0, 0.55, 0.28), (0, 0, 0.72), (0.4, 0.55, 0.28)):
+        b.cone('tawara', 0.28, 0.28, 0.75, (x, y, z), lay('#c9ad6a'), rot=(math.pi / 2, 0, 0), seg=9)
+        b.cone('tawaraend', 0.2, 0.2, 0.79, (x, y, z), lay('#8a7040', WOODL2), rot=(math.pi / 2, 0, 0), seg=7)
+    for x in (1.2, 1.75):
+        b.lathe('taru', [(0.3, 0.0), (0.34, 0.35), (0.3, 0.7), (0.0, 0.7)], (x, -0.1, 0), lay(TIMBER_L, WOODL2), seg=10)
+        b.torus('hoop', 0.335, 0.02, (x, -0.1, 0.35), lay('#3a2a24', WOODL2), seg=10, tube=4)
+    return finish_prop(b, g, '米俵與木桶', 'tawara', 900)
+
+
+def build_sakura():
+    """櫻花樹（約 4.5 公尺）：彎曲的樹幹分兩枝、三團粉紅的花（草的貼圖當花的紋理）"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    bark = lay('#4a3428', WOODL2)
+    rod(b, 'trunk', (0, 0, 0.04), (0.25, 0.1, 1.6), 0.24, 0.17, bark, None, seg=7)
+    rod(b, 'trunk2', (0.25, 0.1, 1.55), (1.1, 0.2, 2.7), 0.16, 0.08, bark, None, seg=5)
+    rod(b, 'trunk3', (0.25, 0.1, 1.55), (-0.7, -0.15, 2.9), 0.15, 0.08, bark, None, seg=5)
+    for (c, r, col) in (((1.1, 0.2, 3.1), 1.1, '#f6b8cc'), ((-0.7, -0.15, 3.25), 1.2, '#f0a8c0'), ((0.2, 0.3, 3.9), 0.95, '#fbcad8')):
+        b.sphere('hana', r, c, lay(col), scale=(1, 1, 0.78), seg=8, rings=5)
+    return finish_prop(b, g, '櫻花', 'sakura', 420)
+
+
+def build_pine():
+    """松（約 5 公尺）：斜斜的樹幹、三層扁平的枝葉團（日本庭園的松）"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    bark = lay('#5a3a2a', WOODL2)
+    rod(b, 'ptrunk', (0, 0, 0.045), (0.5, 0, 2.6), 0.22, 0.14, bark, None, seg=7)
+    rod(b, 'ptrunk2', (0.5, 0, 2.55), (0.1, 0.1, 4.2), 0.14, 0.07, bark, None, seg=6)
+    for (c, r, col) in (((0.9, 0.1, 2.45), 1.15, '#2f5c44'), ((-0.3, 0.0, 3.35), 1.05, '#386a4c'), ((0.2, 0.1, 4.25), 0.85, '#2a5440')):
+        b.sphere('matsuba', r, c, lay(col), scale=(1, 0.95, 0.42), seg=8, rings=5)
+    return finish_prop(b, g, '松', 'pine', 420)
+
+
+def build_bamboo():
+    """竹叢：五根竹子＋頂上的葉團"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    import random
+    rnd = random.Random(5)
+    for k in range(5):
+        a = k / 5 * math.pi * 2
+        x, y = math.cos(a) * rnd.uniform(0.15, 0.6), math.sin(a) * rnd.uniform(0.15, 0.6)
+        h = rnd.uniform(4.0, 5.5)
+        top = (x * 1.6 + rnd.uniform(-0.3, 0.3), y * 1.6 + rnd.uniform(-0.3, 0.3), h)
+        rod(b, 'take', (x, y, 0.008), top, 0.07, 0.05, lay('#7aa05a', WOODL2), None, seg=5)
+        b.sphere('takeha', 0.6, top, lay('#5e9a4e'), scale=(1, 1, 0.55), seg=7, rings=4)
+    return finish_prop(b, g, '竹叢', 'bamboo', 700)
+
+
+def build_village():
+    import os
+    os.makedirs(OUT + '/village', exist_ok=True)
+    return [build_minka(), build_machiya(), build_kura(), build_hokora(), build_ishigaki(), build_well(), build_tawara(), build_sakura(), build_pine(), build_bamboo()]
+
+
 if __name__ == '__main__':
     n1 = build_chochin()
     n3 = build_kappa()
@@ -950,4 +1189,5 @@ if __name__ == '__main__':
     n5 = [build_ashigaru(), build_yumi(), build_taimasou(), build_kawagari(), build_sohei(), build_shinobi(), build_onmyoji(), build_taiko()]
     n2 = build_torii()
     n6 = [build_stone_lantern(), build_fence()]
-    print('faces: forms', nf, 'chochin', n1, 'kappa', n3, 'torii', n2, 'villager tris', n4, 'props', n6, 'ashigaru/yumi/taimasou tris', n5)
+    n7 = build_village()
+    print('faces: forms', nf, 'chochin', n1, 'kappa', n3, 'torii', n2, 'villager tris', n4, 'props', n6, 'village', n7, 'ashigaru/yumi/taimasou tris', n5)

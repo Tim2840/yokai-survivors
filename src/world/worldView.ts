@@ -9,8 +9,8 @@ import type { TerrainMap } from './terrainMap';
 import { ambienceFor, type AmbienceDef } from '../data/ambience';
 import { groundDetailTexture, groundDetailGain } from '../art/groundTexture';
 import { GROUND_LAYERS, WORLD_TEX, currentLook } from '../data/look';
-import { SANDO } from '../data/scenery';
-import { worldMaterial, setSplat, setColor, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
+import { SANDO, VILLAGE } from '../data/scenery';
+import { worldMaterial, setSplat, setColor, ensureGlow, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -23,7 +23,7 @@ export interface WorldView {
    * 換上 Blender 的場景道具（載好之後呼叫）：石燈籠換成 Blender 版、加上參道兩側的石燈籠與木柵欄（docs/37）。
    * 幾何是「已經轉好世界座標以外」的原始幾何（含 color、aSplat）；這裡依每個擺放位置複製、合併進區塊。
    */
-  upgradeProps(p: { lanternStone: THREE.BufferGeometry; lanternGlow: THREE.BufferGeometry; fence: THREE.BufferGeometry }): void;
+  upgradeProps(p: { lanternStone: THREE.BufferGeometry; lanternGlow: THREE.BufferGeometry; fence: THREE.BufferGeometry; village?: Record<string, THREE.BufferGeometry> }, touch?: boolean): void;
   /** 測試與量測用：靜態道具的區塊網格數 */
   chunkMeshes(): number;
   dispose(): void;
@@ -151,7 +151,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
           tmp.set(hex);
           for (let q = 0; q < 3; q++) col[k * 3 + q] += (tmp.toArray()[q] * detailGain * [tint.r, tint.g, tint.b][q] * (1 + patch) - col[k * 3 + q]) * w;
         };
-        lerpTo(palette.terrain.stone, ws);
+        lerpTo(WORLD_TEX.pathStone, ws);
         lerpTo(palette.terrain.mud, Math.min(1, wd) * 0.75);
       }
     }
@@ -172,12 +172,80 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   if (textured) tg.setAttribute('aSplat', new THREE.BufferAttribute(splat, 4));
   tg.setIndex(new THREE.BufferAttribute(idx, 1));
   tg.computeVertexNormals();
+  // ── 外圍地面（docs/37 第 7 節 A1）：地圖邊界外一圈，和地形同一個網格（不多 draw call）；村落蓋在上面 ──
+  const A = VILLAGE.apron;
+  const half = map.def.size.w / 2;
+  /** 外圍地面的高度：邊界上等於地形邊緣的高度，往外慢慢回到 0，加一點起伏 */
+  const apronY = (x: number, z: number) => {
+    const cx = Math.max(-half + 0.01, Math.min(half - 0.01, x));
+    const cz = Math.max(-half + 0.01, Math.min(half - 0.01, z));
+    const d = Math.max(Math.abs(x), Math.abs(z)) - half;
+    if (d < 0) return map.heightAt(x, z) - 0.08; // 邊界內側的一圈藏在地形下面，接縫不會露出縫隙
+    const k = Math.min(1, d / 14);
+    return map.heightAt(cx, cz) * (1 - k * k * (3 - 2 * k)) + (fbm(x * 0.05, z * 0.05, seed ^ 0x3c, 2) - 0.5) * 0.8 * k;
+  };
+  let apronGeo: THREE.BufferGeometry | null = null;
+  if (textured) {
+    const R = half + A.width;
+    const n = Math.round((2 * R) / A.cell);
+    const ap: number[] = [];
+    const ac: number[] = [];
+    const au: number[] = [];
+    const as: number[] = [];
+    const ai: number[] = [];
+    const vid = new Map<number, number>();
+    const grassC = new THREE.Color(palette.terrain.grass);
+    const mudC = new THREE.Color(palette.terrain.mud);
+    const vert = (i: number, j: number) => {
+      const key = j * (n + 1) + i;
+      const got = vid.get(key);
+      if (got !== undefined) return got;
+      const x = -R + i * A.cell;
+      const z = -R + j * A.cell;
+      const d = Math.max(Math.abs(x), Math.abs(z)) - half;
+      const road = d >= A.road[0] && d <= A.road[1] ? A.roadDirt : 0;
+      const patch = (fbm(x * 0.2, z * 0.2, seed, 2) - 0.5) * 0.18;
+      const big = (fbm(x * 0.045 + 31, z * 0.045 - 17, seed ^ 0x9e37, 3) - 0.5) * GROUND_LAYERS.bigPatch;
+      c.copy(grassC).lerp(mudC, road * 0.75);
+      const g = detailGain;
+      ap.push(x, apronY(x, z), z);
+      ac.push(c.r * g * tint.r * (1 + patch + big * 0.75), c.g * g * tint.g * (1 + patch + big * 0.4), c.b * g * tint.b * (1 + patch * 0.6 - big * 0.5));
+      au.push(x / amb.groundDetail.tile, z / amb.groundDetail.tile);
+      as.push(road, 0, 0, 0);
+      vid.set(key, ap.length / 3 - 1);
+      return ap.length / 3 - 1;
+    };
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const x0 = -R + i * A.cell;
+        const z0 = -R + j * A.cell;
+        // 完全在邊界內（往內超過一格）的格子不要（被地形蓋住）
+        if (x0 >= -half + A.cell && x0 + A.cell <= half - A.cell && z0 >= -half + A.cell && z0 + A.cell <= half - A.cell) continue;
+        const a = vert(i, j);
+        const b2 = vert(i + 1, j);
+        const c2 = vert(i, j + 1);
+        const d2 = vert(i + 1, j + 1);
+        ai.push(a, c2, b2, b2, c2, d2);
+      }
+    }
+    apronGeo = new THREE.BufferGeometry();
+    apronGeo.setAttribute('position', new THREE.Float32BufferAttribute(ap, 3));
+    apronGeo.setAttribute('color', new THREE.Float32BufferAttribute(ac, 3));
+    apronGeo.setAttribute('uv', new THREE.Float32BufferAttribute(au, 2));
+    apronGeo.setAttribute('aSplat', new THREE.Float32BufferAttribute(as, 4));
+    apronGeo.setIndex(ai);
+    apronGeo.computeVertexNormals();
+    ensureGlow(apronGeo);
+    ensureGlow(tg);
+  }
+  const terrainGeo = apronGeo ? track(mergeGeometries([tg, apronGeo], false)) : tg;
+  apronGeo?.dispose();
   const detailTex = detail && !textured ? groundDetailTexture(seed, amb.groundDetail.strength) : null;
   // 場景貼圖材質：地形、岩石、石燈籠、柵欄共用這一個（同一個著色器程式）
   const worldMat = trackM(worldMaterial());
   const terrainMat = textured ? worldMat : trackM(softVertexColors(detailTex ? { map: detailTex } : {}));
   if (detailTex) texs.push(detailTex);
-  const terrain = new THREE.Mesh(tg, terrainMat);
+  const terrain = new THREE.Mesh(terrainGeo, terrainMat);
   terrain.receiveShadow = true;
   group.add(terrain);
 
@@ -215,12 +283,13 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const rockMat = textured ? worldMat : trackM(soft(palette.terrain.rock));
   const stoneMat = textured ? worldMat : trackM(soft(palette.terrain.stone));
   // 每一筆：已經轉到世界座標的幾何、用哪個材質、屬於哪一類（換 Blender 版時整類換掉）
-  type Piece = { geo: THREE.BufferGeometry; mat: THREE.Material; kind: 'rock' | 'lantern' | 'decor'; x: number; z: number };
+  type Piece = { geo: THREE.BufferGeometry; mat: THREE.Material; kind: 'rock' | 'lantern' | 'decor' | 'village'; x: number; z: number };
   let pieces: Piece[] = [];
   const m4 = new THREE.Matrix4();
   const place = (g: THREE.BufferGeometry, mat: THREE.Material, kind: Piece['kind'], x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1, color?: string, layer?: number) => {
     const out = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m4.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz)));
     if (out.getAttribute('uv')) out.deleteAttribute('uv');
+    if (textured && mat === worldMat) ensureGlow(out);
     if (color) setColor(out, color, textured ? 1 / LAYER_MEAN : 1);
     if (layer !== undefined) {
       const w: [number, number, number, number] = [0, 0, 0, 0];
@@ -281,7 +350,10 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     const cells = new Map<string, Piece[]>();
     const C = WORLD_TEX.chunk;
     for (const p of pieces) {
-      const key = `${Math.floor(p.x / C)},${Math.floor(p.z / C)},${p.mat.uuid}`;
+      // 地圖外的村落：自己一組大區塊（VILLAGE.chunk 公尺見方）、不投影子——和邊緣區塊合併的話，整塊（含遠處的村落）都會進陰影那一輪，三角形多一倍
+      const v = p.kind === 'village';
+      const CC = v ? VILLAGE.chunk : C;
+      const key = `${v ? 'v' : ''}${Math.floor(p.x / CC)},${Math.floor(p.z / CC)},${p.mat.uuid}`;
       (cells.get(key) ?? cells.set(key, []).get(key)!).push(p);
     }
     for (const list of cells.values()) {
@@ -290,15 +362,79 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       geo.computeBoundingSphere();
       chunkGeos.push(geo);
       const isGlow = list[0].mat === lampMat;
-      chunkGroup.add(mesh(geo, list[0].mat, !isGlow, !isGlow));
+      chunkGroup.add(mesh(geo, list[0].mat, !isGlow && list[0].kind !== 'village', !isGlow));
     }
   };
   rebuildChunks();
 
+  /** 村落（docs/37 第 7 節 A1）：四邊各一排建築、建築後面一排樹；全部在邊界外，玩家走不到、沒有碰撞 */
+  const placeVillage = (geo: Record<string, THREE.BufferGeometry>, touch: boolean) => {
+    const vr = new Rng(seed ^ 0x7a11);
+    const pick = (w: Record<string, number>) => {
+      const tot = Object.values(w).reduce((a, b) => a + b, 0);
+      let r = vr.next() * tot;
+      for (const [k, v] of Object.entries(w)) if ((r -= v) <= 0) return k;
+      return Object.keys(w)[0];
+    };
+    // 每一邊：法線方向（往外）與沿邊方向
+    const sides = [
+      { nx: 0, nz: -1 },
+      { nx: 0, nz: 1 },
+      { nx: -1, nz: 0 },
+      { nx: 1, nz: 0 },
+    ];
+    const put = (kind: string, x: number, z: number, yaw: number) => {
+      const g = geo[kind];
+      if (g) place(g, worldMat, 'village', x, apronY(x, z), z, yaw);
+    };
+    let shrine = false;
+    for (const sd of sides) {
+      const tx = -sd.nz;
+      const tz = sd.nx;
+      // 建築的正面（Blender 裡朝 -Y，匯出後朝 +Z）要朝向地圖中心：yaw 讓 +Z 轉到 -法線
+      const yaw = Math.atan2(-sd.nx, -sd.nz);
+      for (let a = -VILLAGE.span; a <= VILLAGE.span + 0.01; a += VILLAGE.step) {
+        let kind = pick(VILLAGE.weights);
+        if (kind === 'hokora') {
+          if (shrine) kind = 'minka';
+          shrine = true;
+        }
+        const d = VILLAGE.dist + vr.range(-VILLAGE.jitter, VILLAGE.jitter);
+        const along = a + vr.range(-1.5, 1.5);
+        const x = sd.nx * d + tx * along;
+        const z = sd.nz * d + tz * along;
+        if (kind === 'wall') {
+          // 石垣：沿著路邊兩段
+          for (const k of [-2.05, 2.05]) put('ishigaki', sd.nx * (half + 5.5) + tx * (along + k), sd.nz * (half + 5.5) + tz * (along + k), yaw);
+          continue;
+        }
+        put(kind, x, z, yaw + (vr.next() < 0.5 ? 0 : Math.PI * 0) + vr.range(-0.08, 0.08));
+        if ((kind === 'minka' || kind === 'machiya' || kind === 'kura') && vr.next() < VILLAGE.tawara) {
+          const ox = x - sd.nx * 3.2 + tx * 4.2;
+          const oz = z - sd.nz * 3.2 + tz * 4.2;
+          put('tawara', ox, oz, yaw + vr.range(-0.5, 0.5));
+        }
+      }
+      // 樹：建築後面一排（觸控裝置少一點）
+      const nTrees = Math.round(VILLAGE.trees * (touch ? VILLAGE.touchScale : 1));
+      for (let t = 0; t < nTrees; t++) {
+        const along = vr.range(-VILLAGE.span - 14, VILLAGE.span + 14);
+        const d = vr.range(VILLAGE.treeDist[0], VILLAGE.treeDist[1]);
+        const x = sd.nx * d + tx * along;
+        const z = sd.nz * d + tz * along;
+        const kind = pick(VILLAGE.treeKinds);
+        const s = vr.range(1.0, 1.5);
+        const g = geo[kind];
+        if (g) place(g, worldMat, 'village', x, apronY(x, z) - 0.05, z, vr.range(0, Math.PI * 2), s, s * vr.range(0.9, 1.15), s);
+      }
+    }
+  };
+
   return {
     group,
-    upgradeProps({ lanternStone, lanternGlow, fence }) {
+    upgradeProps({ lanternStone, lanternGlow, fence, village }, touch = false) {
       if (!textured) return;
+      if (village) placeVillage(village, touch);
       for (const p of pieces) if (p.kind === 'lantern') p.geo.dispose();
       pieces = pieces.filter((p) => p.kind !== 'lantern');
       addLanterns(lanternStone, lanternGlow, true);
