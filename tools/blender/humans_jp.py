@@ -1,0 +1,325 @@
+"""人類敵人的古代日本造型（docs/37 第 7 節 B、7.8）：Q 版大頭（D88）不變，服裝、武器、配件換成古代日本風；臉是畫出來的。
+
+- 所有敵人共用一張 512 的小貼圖集 enemy-atlas.png（同一個材質、同一個著色器程式；docs/37 第 3 節）：
+  左上角 (0, 0) 是純白——程式建的舊模型沒有 UV（或 UV 全是 0），取樣到這裡 = 只用頂點色，和以前一樣。
+- 版面（ENEMY_ATLAS）只有一份：畫圖（paint()）與 UV（build_*）都讀它，每次建模都重畫，不會對不上。
+- 貼圖格分兩種：「真實顏色」（臉、胴丸、陣笠、盾：零件的頂點色是白）與「細節」（乘在頂點色上）。
+- 臉的貼片用 decal_lite()：一片 2×2 的曲面（8 個三角形），四個角沉進頭皮、其他點浮在表面外——
+  和頭相交（稽核 D、E 量得到），而且五官的位置就是貼片的範圍（稽核 C 量的就是畫的位置）。玩家角色的 decal() 一片 64 個三角形，敵人每隻 ≤ 700，用不起。
+- 敵人一次畫幾百隻（實例化網格），每隻 ≤ 700 三角形（頭目 ≤ 6000）；腳的頂點在 0.16 以下（頂點著色器做走路），其他零件的最低點要高於 0.16。
+
+由 build.py 呼叫：humans_jp.init(build 模組)；build_ashigaru() 等等。建模小工具（rod、hair_shell、head_y…）用 build.py 的。
+"""
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+import paint_atlas as pa
+
+B = None  # build.py 模組（init() 設定）
+
+SIZE = 512
+# 版面：像素、原點左上 (x, y, w, h)
+ENEMY_ATLAS = {
+    'white': (0, 0, 32, 32),          # 純白：只用頂點色的零件都指到這裡；也是 UV (0, 0)
+    'eyeL_stern': (32, 0, 64, 80),    # 兵（足輕…）的眼睛：粗眉、內低外高；x < 0 那隻（外眼角在左）
+    'eyeR_stern': (96, 0, 64, 80),
+    'mouth_frown': (160, 0, 64, 32),  # 抿著的「へ」字嘴
+    'dou': (0, 128, 256, 128),        # 足輕的胴丸＋草摺（真實顏色）：上 8% 是領口、中間五段藍漆甲片＋朱色編繩、下面一圈草摺
+    'kasa': (256, 128, 128, 128),     # 陣笠（真實顏色）：黑漆、放射狀的骨、正面金色三巴紋、金色帽緣
+    'shield': (384, 128, 64, 128),    # 手盾（真實顏色）：三片直向木板、木紋、朱色三巴紋
+    'sode': (448, 128, 64, 64),       # 袖（肩甲，真實顏色）：橫向甲片＋編繩
+}
+# 敵人頭的頂點色（和 build.py 的 V_SKIN 同一個色號：貼片的底色要和頭一樣，邊緣才看不出來）
+SKIN = '#f8dcbc'
+
+
+def init(build_module):
+    global B
+    B = build_module
+
+
+def uv_of(px, py):
+    return px / SIZE, 1 - py / SIZE
+
+
+def rect_uv(rect, s, t, pad=1):
+    """rect 裡的相對位置 (s, t)（0～1，t = 0 在上緣）→ Blender UV；邊緣內縮 pad 像素"""
+    x, y, w, h = rect
+    s = min(max(s, 0.0), 1.0)
+    t = min(max(t, 0.0), 1.0)
+    return uv_of(x + pad + s * (w - 2 * pad), y + pad + t * (h - 2 * pad))
+
+
+WHITE_UV = rect_uv(ENEMY_ATLAS['white'], 0.5, 0.5)
+
+
+def cyl(key):
+    return ('cyl', lambda s, t: rect_uv(ENEMY_ATLAS[key], s, t))
+
+
+# ───────────────────────── 畫貼圖 ─────────────────────────
+SS = pa.SS
+hexrgb = pa.hexrgb
+
+
+def paint_eye(outer_left, brow=True):
+    """兵的眼睛（共用玩家角色的畫法，顏色是深褐、高光小一點）＋粗眉（內低外高：有點兇，但仍是 Q 版的大眼）"""
+    # 虹彩：近黑、只有下緣一點點偏暖（第一版下半是亮褐色漸層，遊戲大小下像眼袋）；亮點靠白色高光
+    st = {'skin': SKIN, 'iris': [(0.0, '#0e0808'), (0.7, '#1c1210'), (1.0, '#2e1e18')], 'iglow': '#3a2620',
+          'lid': '#1a1010', 'brow': brow}
+    return pa.paint_eye(outer_left, st)
+
+
+def paint_mouth_frown():
+    w, h = 192, 96
+    im = pa.canvas(w, h, SKIN)
+    d = ImageDraw.Draw(im)
+    # 「へ」字：中間高、兩端往下的粗弧線
+    d.arc([w * 0.22 * SS, h * 0.38 * SS, w * 0.78 * SS, h * 1.3 * SS], 205, 335, fill=hexrgb('#5a2020'), width=11 * SS)
+    return pa.down(im, w, h)
+
+
+def stripes_v(a, x0, x1, y0, y1, col):
+    a[int(y0):int(y1), int(x0):int(x1)] = col
+
+
+def paint_dou():
+    """胴丸＋草摺（真實顏色，u 繞一圈、v 由上到下）。版面要配合 build_ashigaru 的 lathe：
+    v 0～0.1 領口（深藍布）、0.1～0.66 五段甲片（藍漆，每段上緣一條亮邊、下緣暗線）＋每 1/16 圈一條朱色編繩（直線，跨過甲片）、
+    0.66～0.7 腰帶（黃土色）、0.7～1 草摺（一片一片的甲片，片與片之間有縫，編繩橫向兩排）"""
+    w, h = 256, 128
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#4a70c4') + (255,))
+    d = ImageDraw.Draw(im)
+    lace = hexrgb('#ff6040')
+    dark = hexrgb('#1c2440')
+    hi = hexrgb('#8eaae6')
+    # 領口
+    d.rectangle([0, 0, W, 0.1 * H], fill=hexrgb('#283454'))
+    # 五段甲片
+    top, bot = 0.1, 0.66
+    n = 5
+    for k in range(n):
+        y0 = (top + (bot - top) * k / n) * H
+        y1 = (top + (bot - top) * (k + 1) / n) * H
+        d.rectangle([0, y0, W, y0 + 0.012 * H], fill=hi)
+        d.rectangle([0, y1 - 0.016 * H, W, y1], fill=dark)
+    # 編繩（素懸縅：稀疏、成對；第一版每 1/16 圈一對、太密，遠看像直條紋的睡衣）
+    for i in range(8):
+        x = (i + 0.5) / 8 * W
+        for dx in (-0.008, 0.008):
+            d.rectangle([x + (dx - 0.003) * W, top * H, x + (dx + 0.003) * W, bot * H], fill=lace)
+    # 腰帶
+    d.rectangle([0, 0.66 * H, W, 0.71 * H], fill=hexrgb('#ffd466'))
+    # 草摺：一片一片（每圈 10 片），片間的縫＋兩排橫向編繩
+    d.rectangle([0, 0.71 * H, W, H], fill=hexrgb('#4266b4'))
+    for i in range(10):
+        x = i / 10 * W
+        d.rectangle([x - 0.005 * W, 0.71 * H, x + 0.005 * W, H], fill=dark)
+    for yy in (0.8, 0.9):  # 草摺的編繩：金黃（遊戲距離下身上的一條亮帶）
+        d.rectangle([0, yy * H, W, (yy + 0.035) * H], fill=hexrgb('#ffd466'))
+    d.rectangle([0, 0.97 * H, W, H], fill=dark)
+    return pa.down(im, w, h)
+
+
+def paint_kasa():
+    """陣笠（真實顏色；u 繞一圈 u = 0.75 是正面、v 由帽頂到帽緣）：朱漆＋放射狀的骨（暗線）、正面金色三巴紋、帽緣一圈金＋最外一條暗線。
+    第一版是黑漆：夜晚的深綠地面上，200 隻的黑帽子連成一整圈黑，分不出一隻一隻（主 session 審核）→ 朱漆，頂視角每隻都是一個亮的圓；
+    最外緣的暗線讓擠在一起的帽子之間有一條分界。"""
+    w, h = 128, 128
+    W, H = w * SS, h * SS
+    im = pa.vgrad(W, H, [(0.0, '#f06a40'), (0.5, '#dc4a2c'), (0.85, '#c03a22'), (1.0, '#b03420')])
+    d = ImageDraw.Draw(im)
+    for i in range(12):
+        x = i / 12 * W
+        d.line([x, 0, x, 0.84 * H], fill=hexrgb('#9a2c1a'), width=2 * SS)
+    gold = hexrgb('#ffd466')
+    d.rectangle([0, 0.86 * H, W, 0.95 * H], fill=gold)
+    d.rectangle([0, 0.84 * H, W, 0.86 * H], fill=hexrgb('#7a2414'))
+    d.rectangle([0, 0.95 * H, W, H], fill=hexrgb('#2a1410'))
+    # 三巴紋（正面 u = 0.75；橫向會被展開拉寬 → 橫向半徑小一點）：金色，外圈一條暗線讓它在朱色上清楚
+    cx, cy = 0.75 * w, 0.56 * h
+    pa.ellipse(d, cx, cy, 0.12 * w, 0.22 * h, fill=hexrgb('#5a1a10'))
+    pa.ellipse(d, cx, cy, 0.105 * w, 0.2 * h, outline=gold, width=3 * SS)
+    pa.tomoe(d, cx, cy, 0.085 * w, 0.16 * h, gold)
+    return pa.down(im, w, h)
+
+
+def paint_shield():
+    """手盾（真實顏色）：三片直向木板（木紋、板縫）、上下兩條橫木、中間朱色三巴紋"""
+    w, h = 64, 128
+    y, x = np.mgrid[0:h, 0:w].astype(np.float64)
+    g = np.sin((x + 3 * np.sin(y / h * 2 * math.pi * 2)) * 2 * math.pi / 7)
+    v = 0.92 + 0.06 * g
+    wood = np.array(hexrgb('#c89a62'), float)
+    arr = (wood[None, None, :] * v[..., None])
+    for k in (1, 2):
+        arr[:, int(k * w / 3) - 1:int(k * w / 3) + 1] *= 0.55
+    for yy in (0.1, 0.86):
+        arr[int(yy * h):int(yy * h) + 6] = np.array(hexrgb('#7a5434'), float)
+    im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), 'RGB').convert('RGBA').resize((w * SS, h * SS), Image.LANCZOS)
+    d = ImageDraw.Draw(im)
+    red = hexrgb('#d8382a')
+    cx, cy = w / 2, h * 0.48
+    pa.ellipse(d, cx, cy, w * 0.36, w * 0.36, outline=red, width=4 * SS)
+    pa.tomoe(d, cx, cy, w * 0.3, w * 0.3, red)
+    d.rectangle([0, 0, w * SS - 1, h * SS - 1], outline=hexrgb('#5a3a22'), width=3 * SS)
+    return pa.down(im, w, h)
+
+
+def paint_sode():
+    """袖（肩甲）：四段橫向甲片（藍漆）＋朱色編繩"""
+    w, h = 64, 64
+    im = Image.new('RGBA', (w * SS, h * SS), hexrgb('#4a70c4') + (255,))
+    d = ImageDraw.Draw(im)
+    for k in range(4):
+        y1 = (k + 1) / 4 * h * SS
+        d.rectangle([0, y1 - 3 * SS, w * SS, y1], fill=hexrgb('#1c2440'))
+    for i in range(2):
+        x = (i + 0.5) / 2 * w * SS
+        for dx in (-4, 4):
+            d.rectangle([x + (dx - 1.5) * SS, 0, x + (dx + 1.5) * SS, h * SS], fill=hexrgb('#e8503a'))
+    return pa.down(im, w, h)
+
+
+def paint(out_dir):
+    pa.rng = np.random.default_rng(11)
+    atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
+    cells = [
+        ('eyeL_stern', paint_eye(True)), ('eyeR_stern', paint_eye(False)), ('mouth_frown', paint_mouth_frown()),
+        ('dou', paint_dou()), ('kasa', paint_kasa()), ('shield', paint_shield()), ('sode', paint_sode()),
+    ]
+    for key, img in cells:
+        x, y, w, h = ENEMY_ATLAS[key]
+        atlas.paste(img.resize((w, h), Image.LANCZOS), (x, y))
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    atlas.convert('RGB').save(out / 'enemy-atlas.png', optimize=True)
+    return out / 'enemy-atlas.png'
+
+
+# ───────────────────────── 建模 ─────────────────────────
+def decal_lite(b, name, cx, cz, w, h, rect, lift=0.006, sink=0.002):
+    """敵人用的五官貼片（8 個三角形）：3×3 個點貼著頭的曲面，四個角沉進頭皮 sink、其他點浮在表面外 lift。
+    畫的五官是橢圓（佔格子約 84%），角落本來就是皮膚色，沉下去看不到；和頭相交 → 稽核 D、E 量得到。
+    lift 6 公釐：頭的緯線是一道稜（12×7 的球，一格 26°），貼片的點落在稜的兩側時，稜會凸出貼片 3～4 公釐、把眼睛中間切掉一條（樣張放大看到的）。"""
+    import bmesh
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new()
+    # 貼著「實際的頭」（低面數的多面體，不是理想的橢球：一格的弦高可達 1.5 公分）：從正面往頭射線，打到的點再往外浮／往內沉
+    head = next(p for p in b.parts if p.name.split('.')[0] == 'head')
+    hb = bmesh.new()
+    hb.from_mesh(head.data)
+    hb.transform(head.matrix_world)
+    tree = BVHTree.FromBMesh(hb)
+    hb.free()
+    g = []
+    for j in range(3):
+        row = []
+        for i in range(3):
+            x = cx - w / 2 + w * i / 2
+            z = cz - h / 2 + h * j / 2
+            hit, nrm, _, _ = tree.ray_cast(Vector((x, -2.0, z)), Vector((0, 1, 0)))
+            off = -sink if (i != 1 and j != 1) else lift
+            row.append(bm.verts.new(hit - nrm * 0 + Vector((0, -off, 0))))
+        g.append(row)
+    for j in range(2):
+        for i in range(2):
+            bm.faces.new((g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # 法線朝外（-Y）
+    if sum(f.normal.y for f in bm.faces) > 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    b.uv(('fn', lambda co: rect_uv(rect, (co.x - (cx - w / 2)) / w, 1 - (co.z - (cz - h / 2)) / h)))
+    ob = b._finish(bm, name, B.WHITE, None)
+    # 法線照抄頭的（同玩家角色的 decal：卡通著色的明暗和旁邊的臉一樣，看不到方框）
+    import bpy
+    head = next((p for p in b.parts if p.name.split('.')[0] == 'head'), None)
+    if head is not None:
+        m = ob.modifiers.new('nrm', 'DATA_TRANSFER')
+        m.object = head
+        m.use_loop_data = True
+        m.data_types_loops = {'CUSTOM_NORMAL'}
+        m.loop_mapping = 'POLYINTERP_NEAREST'
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    return ob
+
+
+def face(b, eye='stern', mouth='frown', eye_x=0.09, eye_z=0.8, eye_w=0.09, eye_h=0.115, mouth_z=0.69, mouth_w=0.07, mouth_h=0.035):
+    """畫出來的臉：兩隻眼睛＋嘴（貼片）。位置用 head_y 算在表面上"""
+    A = ENEMY_ATLAS
+    for sx in (-1, 1):
+        decal_lite(b, 'eye', sx * eye_x, eye_z, eye_w, eye_h, A[('eyeR_' if sx > 0 else 'eyeL_') + eye])
+    decal_lite(b, 'mouth', 0.0, mouth_z, mouth_w, mouth_h, A['mouth_' + mouth])
+
+
+def body_base(b, hair_color, head_seg=(12, 7), hair_seg=(12, 8)):
+    """頭（光滑的橢球）＋貼著頭的頭髮外殼"""
+    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=head_seg[0], rings=head_seg[1])
+    B.hair_shell(b, 'hair', B.enemy_hairline, hair_color, seg=hair_seg, grow=1.08)
+
+
+ASHIGARU_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'max_tris': 700}
+
+
+def build_ashigaru():
+    """足輕（第二版，D105 古代日本）：黑漆陣笠（正面金色三巴紋）、藍漆胴丸＋朱色編繩、草摺、肩上的袖、右手長槍、左前方木製手盾（盾照現有玩法保留）。
+    輪廓靠「寬寬的斗笠＋比人高的槍＋前面一塊板子」；主色仍是藍（和舊版一樣，玩家認得）。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    A = ENEMY_ATLAS
+    # 胴丸＋草摺：一個車削的身體（下面草摺外擴、腰收、胸口圓、肩膀收到脖子）；貼圖畫甲片、編繩、腰帶、草摺
+    b.uv(cyl('dou')).lathe('dou', [(0.27, 0.17), (0.255, 0.3), (0.24, 0.33), (0.27, 0.45), (0.25, 0.58), (0.13, 0.66)], (0, 0, 0), B.WHITE, None, seg=12, close_top=False, close_bottom=True)  # 上面的封口在頭裡、看不到；下面封起來（腳的頂端插進去，貼圖那一列是暗色）
+    # 腳：深色足袋（草摺下面露出來；腿藏在草摺裡，不做）
+    for sx in (-1, 1):
+        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.085), '#3a3029', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    # 手臂：深藍的籠手（袖子）＋手；肩上一塊袖（肩甲）。左手往前伸、扶著盾
+    for sx in (-1, 1):
+        sh = (sx * 0.22, 0.0, 0.55)
+        hand = (0.31, -0.08, 0.37) if sx > 0 else (-0.26, -0.2, 0.42)
+        rod(b, 'arm', sh, hand, 0.075, 0.06, '#2e3550', None, seg=6, caps=False)
+        b.sphere('hand', 0.07, hand, B.V_SKIN, None, seg=5, rings=3)
+        b.uv(('fn', lambda co, sx=sx: rect_uv(A['sode'], co.y / 0.2 + 0.5, 0.5 - co.z / 0.17)))
+        b.box('sode', (0.05, 0.2, 0.17), (sx * 0.285, 0.0, 0.5), B.WHITE, None, rot=(0, sx * 0.35, 0))
+    body_base(b, '#2e2426')
+    face(b)
+    # 陣笠：寬而淺的圓錐（帽緣半徑 0.44，比頭寬），前緣微微抬起露出臉；內側蓋住頭頂（和頭髮相交）
+    tilt = -0.12
+    hz = B.HC_Z + 0.2
+    b.uv(cyl('kasa')).lathe('jingasa', [(0.44, 0.0), (0.42, 0.03), (0.24, 0.11), (0.0, 0.175)], (0, 0, hz), B.WHITE, None, seg=12, rot=(tilt, 0, 0), close_top=False, close_bottom=False)
+    # 帽子內側（從下面看是暗的，不是看穿）：一個更淺的反向圓錐，蓋在頭頂上
+    b.lathe('kasain', [(0.43, -0.002), (0.0, 0.1)], (0, 0, hz), '#1e1a22', None, seg=12, rot=(tilt, 0, 0), close_top=False, close_bottom=False)
+    # 長槍：右手握著、立在身體右前方（槍尖比陣笠高）；穗下一個朱色的槍纓
+    px, py = 0.31, -0.08
+    rod(b, 'pole', (px, py, 0.17), (px, py, 1.5), 0.022, 0.02, '#3a2a22', None, seg=5, caps=False)
+    b.sphere('tassel', 0.04, (px, py, 1.5), '#d8382a', None, scale=(1, 1, 1.3), seg=4, rings=3)
+    b.cone('blade', 0.04, 0.0, 0.24, (px, py, 1.64), '#e8eef4', None, seg=4, scale=(1, 0.4, 1))
+    # 手盾：左前方一塊木板（往外轉一點，不會整個擋住胸前的胴丸）
+    b.uv(('fn', lambda co: rect_uv(A['shield'], co.x / 0.3 + 0.5, 0.5 - co.z / 0.44)))
+    b.box('shield', (0.3, 0.04, 0.44), (-0.2, -0.3, 0.44), B.WHITE, None, rot=(0.08, 0, -0.45))
+    tri_report(b)
+    return B.finish_enemy(b, ASHIGARU_SPEC, '足輕', 'Ashigaru', 'ashigaru.glb')
+
+
+def rod(b, name, p1, p2, r1, r2, color, bone=None, seg=6, caps=True):
+    """兩點之間的圓錐桿（同 build.py 的 rod，多一個 caps：兩端埋在手裡、身體裡的不用封口，省三角形）"""
+    from mathutils import Vector
+    p1, p2 = Vector(p1), Vector(p2)
+    d = p2 - p1
+    rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
+    return b.cone(name, r1, r2, d.length, tuple((p1 + p2) / 2), color, bone, rot=tuple(rot), seg=seg, caps=caps)
+
+
+def tri_report(b):
+    """每個零件的三角形數（建模時印出來，超過預算時知道該砍哪裡）"""
+    acc = {}
+    for o in b.parts:
+        n = o.name.split('.')[0]
+        acc[n] = acc.get(n, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
+    print('   三角形（零件）：' + '、'.join(f'{k} {v}' for k, v in sorted(acc.items(), key=lambda kv: -kv[1])))

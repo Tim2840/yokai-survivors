@@ -15,6 +15,7 @@ import lib  # noqa: E402
 import audit  # noqa: E402
 import atlas  # noqa: E402
 import paint_atlas  # noqa: E402
+import humans_jp  # noqa: E402  人類敵人的古代日本造型（docs/37 7.8）
 from lib import Builder  # noqa: E402
 from atlas import CHOCHIN as CA, rect_uv  # noqa: E402
 
@@ -1301,8 +1302,10 @@ if __name__ == '__main__':
     n1 = build_chochin()
     n3 = build_kappa()
     nf = [build_chochin(1), build_chochin(2), build_kappa(1), build_kappa(2), build_oni(), build_oni(1), build_oni(2)]
+    humans_jp.init(sys.modules[__name__])
+    humans_jp.paint(OUT.rsplit('/', 1)[0] + '/textures')  # 敵人共用的貼圖集（每次建模都重畫）
     n4 = build_villager()
-    n5 = [build_ashigaru(), build_yumi(), build_taimasou(), build_kawagari(), build_sohei(), build_shinobi(), build_onmyoji(), build_taiko()]
+    n5 = [humans_jp.build_ashigaru(), build_yumi(), build_taimasou(), build_kawagari(), build_sohei(), build_shinobi(), build_onmyoji(), build_taiko()]
     n2 = build_torii()
     n6 = [build_stone_lantern(), build_fence()]
     n7 = build_village()

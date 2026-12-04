@@ -241,6 +241,12 @@
       "source": "tools/blender/paint_atlas.py",
       "author": "本專案"
     },
+    "textures/enemy-atlas.png": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/humans_jp.py",
+      "author": "本專案"
+    },
     "textures/ground-dirt.jpg": {
       "origin": "polyhaven",
       "license": "CC0",
