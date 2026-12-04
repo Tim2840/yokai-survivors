@@ -34,6 +34,8 @@ export async function run(browser) {
     const { page } = ctx;
     try {
       await step(`${vp.name} 開局`, () => startRun(ctx), 40);
+      // 整段凍住真實時間的迴圈，只用 advance 前進：截圖、拖搖桿都要花真實時間，迴圈一走，紅圈可能在量血量之前就落下（慢的機器必紅，見 j1）
+      await page.evaluate(() => window.__game.freeze(true));
       // 紅圈的預告秒數：從開發伺服器讀資料（不寫死）
       const C = await page.evaluate(async () => (await import('/src/data/enemies.ts')).ENEMIES.onmyoji.caster);
 

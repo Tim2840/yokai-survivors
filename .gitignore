@@ -8,3 +8,4 @@ dist-artifact
 dist-sim
 __pycache__/
 candidates/
+scripts/tmp/

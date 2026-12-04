@@ -44,7 +44,8 @@ export async function run(browser) {
         expect(hp1 < r.hp0, `站在紅圈裡沒被打到：${r.hp0} → ${hp1}`);
       });
       await step(`${vp.name} 封魔陣：用真實輸入走出紅圈 → 不扣血`, async () => {
-        await page.evaluate(() => { const g = window.__game; g.god = true; for (let t = 0; t < 2.5; t += 0.1) g.advance(0.1); g.bossTo(7, 0); g.god = false; g.setHp(g.run.maxHp); g.bossCast('seal'); g.advance(0.05); });
+        // 真實時間的迴圈先凍住：手機拖搖桿要好幾幀，迴圈每幀最多走 0.1 秒，紅圈會在搖桿推到位之前就落下（場景變重、幀變慢時更明顯）
+        await page.evaluate(() => { const g = window.__game; g.freeze(true); g.god = true; for (let t = 0; t < 2.5; t += 0.1) g.advance(0.1); g.bossTo(7, 0); g.god = false; g.setHp(g.run.maxHp); g.bossCast('seal'); g.advance(0.05); });
         const hits0 = await page.evaluate(() => window.__game.run.boss.hits);
         // 往頭目的反方向（-x）走：桌面按 A、觸控把搖桿往左推
         if (!vp.hasTouch) await page.keyboard.down('KeyA');
@@ -59,6 +60,7 @@ export async function run(browser) {
         if (!vp.hasTouch) await page.keyboard.up('KeyA');
         else await page.mouse.up();
         const r = await page.evaluate(() => ({ hits: window.__game.run.boss.hits, skill: window.__game.run.boss.skill, state: window.__game.run.boss.state }));
+        await page.evaluate(() => window.__game.freeze(false));
         expect(r.hits === hits0, `走出紅圈還是被封魔陣打到（${vp.name}）：${JSON.stringify(r)}`);
         await page.evaluate(() => (window.__game.god = true));
       });

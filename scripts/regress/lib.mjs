@@ -168,6 +168,7 @@ export async function walkOnto(ctx, x, z, { press = true } = {}) {
   }
   expect(side, `目標四周都被擋住（${vp.name}）`);
   await page.evaluate(() => window.__game.advance(0.1));
+  await page.evaluate(() => window.__game.freeze(true)); // 拖搖桿的幾幀不讓真實時間的迴圈走（見 j1）
   if (!vp.hasTouch) await page.keyboard.down(side[2]);
   else {
     const box = await page.locator('#stick-base').boundingBox();
@@ -185,6 +186,7 @@ export async function walkOnto(ctx, x, z, { press = true } = {}) {
   }
   if (!vp.hasTouch) await page.keyboard.up(side[2]);
   else await page.mouse.up();
+  await page.evaluate(() => window.__game.freeze(false));
   // D99：走到要素上之後要按互動（桌面按 E、手機點「互動」鈕）
   if (arrived && press) await pressInteract(ctx);
   return arrived;
