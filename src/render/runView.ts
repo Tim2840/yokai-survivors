@@ -7,7 +7,7 @@ import { ball } from '../art/shapes';
 import type { Run } from '../game/run';
 import { COMBAT } from '../data/combat';
 import { buildLanternMonk, type Character } from '../units/lanternMonk';
-import { SANDO } from '../data/scenery';
+import { SANDO, themeForStage, MAP_THEMES } from '../data/scenery';
 import { buildKappa } from '../units/kappa';
 import { buildAkaOni } from '../units/akaOni';
 import { ENEMY_MODELS } from '../units/enemyModels';
@@ -132,7 +132,14 @@ export class RunView {
     const { map } = run;
     // 場景主題：這一關的時段（D96：一般是夜晚，黃昏與白天是特殊情況，Run.tod）
     this.amb = ambienceFor(map.def.id, currentLook().timeOfDay ? timeOfDaySuffix(run.tod) : '');
-    this.world = buildWorldView(map, run.seed, this.amb);
+    // 地圖主題（docs/37 第 7 節 A3）：奇數關村落、偶數關竹林山道（只換外觀）
+    let forcedTheme = '';
+    try {
+      forcedTheme = new URLSearchParams(location.search).get('theme') ?? ''; // 截圖用：?theme=bambooPath（只換外觀）
+    } catch {
+      /* 非瀏覽器環境 */
+    }
+    this.world = buildWorldView(map, run.seed, this.amb, MAP_THEMES[forcedTheme] ?? themeForStage(run.stageIndex));
     this.group.add(this.world.group);
     // 場景氣氛（美術第一輪 A）：天空、月、星、草叢、花、遠景樹、光點；顏色與霧跟著地圖主題
     const amb = this.amb;

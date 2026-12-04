@@ -9,7 +9,7 @@ import type { TerrainMap } from './terrainMap';
 import { ambienceFor, type AmbienceDef } from '../data/ambience';
 import { groundDetailTexture, groundDetailGain } from '../art/groundTexture';
 import { GROUND_LAYERS, WORLD_TEX, currentLook } from '../data/look';
-import { SANDO, VILLAGE, FIELDS } from '../data/scenery';
+import { SANDO, VILLAGE, FIELDS, MAP_THEMES, type MapTheme } from '../data/scenery';
 import { worldMaterial, setSplat, setColor, ensureGlow, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -29,7 +29,7 @@ export interface WorldView {
   dispose(): void;
 }
 
-export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef = ambienceFor(map.def.id)): WorldView {
+export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef = ambienceFor(map.def.id), theme: MapTheme = MAP_THEMES.village): WorldView {
   const group = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -53,6 +53,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const detailGain = textured ? 1 / LAYER_MEAN : detail ? groundDetailGain(amb.groundDetail.strength) : 1;
   const uv = new Float32Array(vc * vr * 2);
   const splat = new Float32Array(vc * vr * 4);
+  const glowArr = new Float32Array(vc * vr);
   const sx0 = map.def.playerStart.x;
   const sz0 = map.def.playerStart.z;
   /** 參道（石板路）：點到線段的距離 → 石板權重；路邊一圈泥土 */
@@ -78,7 +79,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   /** 稻田：一塊平坦的長方形（不在台地、水池、障礙、參道、出生點附近），分成幾格，格與格之間是田埂 */
   const paddies: { x: number; z: number; w: number; d: number; nx: number; nz: number }[] = [];
   const halfMap = map.def.size.w / 2;
-  for (let t = 0; t < F.tries && paddies.length < F.count; t++) {
+  for (let t = 0; t < F.tries && paddies.length < theme.fields; t++) {
     const w = fr.range(F.size[0], F.size[1]);
     const d = fr.range(F.size[0] * 0.7, F.size[1] * 0.8);
     const x = fr.range(-halfMap + 10 + w / 2, halfMap - 10 - w / 2);
@@ -114,6 +115,25 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     }
     best += (fbm(x * 0.9, z * 0.9, seed ^ 0x4d, 2) - 0.5) * 0.7;
     return 1 - Math.min(1, Math.max(0, (best - F.pathWidth / 2) / 0.6));
+  };
+  /**
+   * 台地：懸崖（邊緣、不是坡道的那一段）→ 石垣；坡道 → 泥土路（小徑接上去，不會在陡處斷掉）。
+   * 丘的陡坡不是石垣（A2 審核：整座丘像一顆石頭堆）：草地＋零星的自然岩壁。
+   */
+  const plateauRim = (x: number, z: number): [number, number] => {
+    let rim = 0;
+    let ramp = 0;
+    for (const pl of plateaus) {
+      const d = Math.hypot(x - pl.x, z - pl.z);
+      let da = Math.atan2(z - pl.z, x - pl.x) - pl.rampDir;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      const along = d * Math.cos(da);
+      const across = Math.abs(d * Math.sin(da));
+      const onRamp = Math.abs(da) < Math.PI / 2 && across < pl.rampWidth / 2 + 0.5 && along > pl.r - 2 && along < pl.r + pl.height * 1.6 + 3;
+      if (onRamp) ramp = Math.max(ramp, 1 - Math.max(0, (across - pl.rampWidth / 2 + 1.5) / 2));
+      else if (Math.abs(d - pl.r) < 2.5) rim = 1;
+    }
+    return [rim, ramp];
   };
   for (let j = 0; j < vr; j++) {
     for (let i = 0; i < vc; i++) {
@@ -156,7 +176,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       const occ = Math.min(GROUND_LAYERS.cavityMax, Math.max(0, around - h) * GROUND_LAYERS.cavity);
       tmp.setRGB((1 + patch + lift + big * 0.75) * (1 - occ), (1 + patch + lift + big * 0.4) * (1 - occ * 0.9), (1 + patch * 0.6 + lift - big * 0.5) * (1 - occ * 0.6));
       c.multiply(tmp);
-      if (steep > 0) c.lerp(rockColor, steep * 0.85);
+      if (steep > 0) c.lerp(rockColor, steep * 0.35);
       col[k * 3] = c.r * detailGain * tint.r;
       col[k * 3 + 1] = c.g * detailGain * tint.g;
       col[k * 3 + 2] = c.b * detailGain * tint.b;
@@ -183,15 +203,19 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         ws /= m;
         // 懸崖（台地的邊）：石垣（石板層三向投影＝一塊塊的石頭），不是光滑的岩石
         wr = wr / m;
-        const cliff = steep;
+        const [rim, onRamp] = plateauRim(x, z);
+        const cliff = rim ? steep : 0;
+        // 丘的陡坡：零星的自然岩壁（雜訊決定哪裡露出岩石，其餘是草）
+        const natural = rim ? 0 : steep * Math.min(1, Math.max(0, (fbm(x * 0.25, z * 0.25, seed ^ 0x6b, 2) - 0.42) * 4)) * 0.85;
+        wr = Math.max(wr, natural);
         const P = WORLD_TEX.dirtPatch;
         const dpatch = fbm(x * P.scale + 7, z * P.scale - 3, seed ^ 0x77, 3);
         wd = Math.max(wd, Math.min(1, Math.max(0, (dpatch - P.from) / (P.to - P.from))) * P.max);
         const [sStone, sDirt] = sando(x, z);
         ws = Math.max(ws, sStone, cliff);
         const paddy = inPaddy(x, z) ? 1 : 0;
-        const path = steep > 0.2 ? 0 : pathW(x, z) * F.pathDirt;
-        wd = Math.max(wd, sDirt * 0.8, paddy, path) * (1 - sStone) * (1 - cliff);
+        const path = Math.max(pathW(x, z) * F.pathDirt, onRamp * F.pathDirt);
+        wd = Math.max(wd, sDirt * 0.8, paddy, path) * (1 - sStone) * (1 - cliff) * (1 - natural);
         // 權重總和 ≤ 1（剩下的是草）：岩石優先（懸崖）、其次石板
         wr = Math.min(1, wr);
         ws = Math.min(ws, 1 - wr);
@@ -205,7 +229,11 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         };
         lerpTo(WORLD_TEX.pathStone, sStone);
         lerpTo(WORLD_TEX.cliffStone, cliff);
-        if (paddy) lerpTo(F.paddyColor, 0.9);
+        lerpTo(palette.terrain.rock, natural);
+        if (paddy) {
+          lerpTo(F.paddyColor, 0.9);
+          glowArr[k] = F.waterGlow;
+        }
         else lerpTo(palette.terrain.mud, Math.min(1, wd) * 0.75);
       }
     }
@@ -256,7 +284,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     const vid = new Map<number, number>();
     const grassC = new THREE.Color(palette.terrain.grass);
     const mudC = new THREE.Color(palette.terrain.mud);
-    const mountC = new THREE.Color(A.mountainColor);
+    const mountC = new THREE.Color(theme.mountainColor);
     const vert = (i: number, j: number) => {
       const key = j * (n + 1) + i;
       const got = vid.get(key);
@@ -267,7 +295,10 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       const road = d >= A.road[0] && d <= A.road[1] ? A.roadDirt : 0;
       const patch = (fbm(x * 0.2, z * 0.2, seed, 2) - 0.5) * 0.18;
       const big = (fbm(x * 0.045 + 31, z * 0.045 - 17, seed ^ 0x9e37, 3) - 0.5) * GROUND_LAYERS.bigPatch;
-      c.copy(grassC).lerp(mudC, road * 0.75).lerp(mountC, mountain(x, z, d) * 0.85);
+      const mt = mountain(x, z, d);
+      c.copy(grassC).lerp(mudC, road * 0.75).lerp(mountC, mt * 0.85);
+      // 山上的樹林質感：一團一團的明暗（樹冠的感覺），只在山上
+      if (mt > 0) c.multiplyScalar(1 + mt * (fbm(x * 0.16, z * 0.16, seed ^ 0x2f, 3) - 0.5) * 0.9);
       const g = detailGain;
       ap.push(x, apronY(x, z), z);
       ac.push(c.r * g * tint.r * (1 + patch + big * 0.75), c.g * g * tint.g * (1 + patch + big * 0.4), c.b * g * tint.b * (1 + patch * 0.6 - big * 0.5));
@@ -297,7 +328,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     apronGeo.setIndex(ai);
     apronGeo.computeVertexNormals();
     ensureGlow(apronGeo);
-    ensureGlow(tg);
+    tg.setAttribute('aGlow', new THREE.BufferAttribute(glowArr, 1));
   }
   const terrainGeo = apronGeo ? track(mergeGeometries([tg, apronGeo], false)) : tg;
   apronGeo?.dispose();
@@ -418,6 +449,21 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         const z = p.z - p.d / 2 + (p.d * j) / p.nz;
         lines.push([p.x - p.w / 2, z, p.x + p.w / 2, z]);
       }
+      // 秧苗：每一格裡幾排細細的綠色長條（遠看是一排排的稻子；沒有碰撞）
+      const RC = F.rice;
+      const cw = p.w / p.nx;
+      const cd = p.d / p.nz;
+      for (let i = 0; i < p.nx; i++) {
+        for (let j = 0; j < p.nz; j++) {
+          for (let r = 0; r < RC.rows; r++) {
+            const rx = p.x - p.w / 2 + cw * i + cw / 2;
+            const rz = p.z - p.d / 2 + cd * j + ((r + 0.5) / RC.rows) * cd;
+            const g = new THREE.BoxGeometry(cw - 0.9, RC.height * 2, RC.width);
+            place(g, worldMat, 'decor', rx, map.heightAt(rx, rz), rz, 0, 1, 1, 1, RC.color, undefined);
+            g.dispose();
+          }
+        }
+      }
       for (const [ax, az, bx, bz] of lines) {
         const len = Math.hypot(bx - ax, bz - az);
         // 分段跟著地面高度（田不一定完全平）
@@ -469,7 +515,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
    */
   const placeVillage = (geo: Record<string, THREE.BufferGeometry>, touch: boolean) => {
     const vr = new Rng(seed ^ 0x7a11);
-    const V = VILLAGE;
+    const V = { ...VILLAGE, ...theme.village };
     const pick = (w: Record<string, number>) => {
       const tot = Object.values(w).reduce((a, b) => a + b, 0);
       let r = vr.next() * tot;
@@ -495,6 +541,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     const centers: [number, number][] = [];
     let shrineDone = false;
     for (let c2 = 0; c2 < V.clusters; c2++) {
+      if (theme.shrinePerCluster) shrineDone = false;
       const [cx, cz] = ring(base + (c2 * Math.PI * 2) / V.clusters + vr.range(-0.25, 0.25), V.clusterDist);
       centers.push([cx, cz]);
       const want = vr.int(V.houses[0], V.houses[1]);
