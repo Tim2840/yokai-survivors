@@ -366,7 +366,11 @@ K_WATER = '#7fd6e8'
 K_CRYSTAL = '#aef0ff'
 K_CAPE = '#4fb8d6'
 K_LOTUS = '#ff9ec4'
-KAPPA_SPEC = {'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': 12000}  # 暫定：階段 C 第二批（河童）降到 PLAYER_MAX_TRIS；改前 9236～11014
+K_ROPE = '#e8d8a8'  # 注連縄（稻草色）
+K_PAPER = '#fbfbf4'  # 紙垂
+K_CUC = '#4f9a3c'  # 胡瓜（河童的好物）
+K_GOLD = '#e8bd4a'  # 化身的金色（殼緣、盤緣）
+KAPPA_SPEC = {'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第二批：改前 9236／9574／11014（暫定上限 12000）
 
 
 def kappa_hairline(x, y):
@@ -383,13 +387,17 @@ def build_kappa(form=0):
     b = Builder(atlas_white=rect_uv(CA['white'], 0.5, 0.5))
     cyl = lambda key: ('cyl', lambda s_, t_: rect_uv(CA[key], s_, t_))  # noqa: E731
     # 身體：圓滾滾、淺色肚子、背後龜殼（一圈淺色殼緣＋三片甲紋）
-    b.sphere('torso', 0.31, (0, 0, 0.4), K_SKIN, 'body', scale=(1.05, 0.95, 1.02), seg=28, rings=18)
-    b.sphere('belly', 0.25, (0, -0.115, 0.38), K_BELLY, 'body', scale=(0.92, 0.8, 1.0), seg=20, rings=14)
-    b.uv(cyl('robe')).sphere('shell', 0.3, (0, 0.13, 0.44), K_SHELL_TEX, 'body', scale=(1.06, 0.85, 1.06), seg=24, rings=16)
-    b.torus('shellrim', 0.29, 0.03, (0, 0.12, 0.44), K_SHELL_L, 'body', rot=(math.pi / 2, 0, 0), seg=28, tube=8, scale=(1.06, 1.06, 1))
+    b.sphere('torso', 0.31, (0, 0, 0.4), K_SKIN, 'body', scale=(1.05, 0.95, 1.02), seg=24, rings=16)
+    b.sphere('belly', 0.25, (0, -0.115, 0.38), K_BELLY, 'body', scale=(0.92, 0.8, 1.0), seg=16, rings=12)
+    b.uv(cyl('robe')).sphere('shell', 0.3, (0, 0.13, 0.44), K_SHELL_TEX, 'body', scale=(1.06, 0.85, 1.06), seg=22, rings=14)
+    b.torus('shellrim', 0.29, 0.03, (0, 0.12, 0.44), K_GOLD if form else K_SHELL_L, 'body', rot=(math.pi / 2, 0, 0), seg=24, tube=6, scale=(1.06, 1.06, 1))
     for (px, pz) in ((0, 0.52), (-0.13, 0.36), (0.13, 0.36)):
-        b.sphere('scute', 0.085, (px, 0.365, pz), K_SHELL_L, 'body', scale=(1, 0.35, 1), seg=10, rings=6)
-    b.sphere('neck', 0.13, (0, 0, 0.64), K_SKIN, 'body', seg=12, rings=8)
+        b.sphere('scute', 0.085, (px, 0.365, pz), K_SHELL_L, 'body', scale=(1, 0.35, 1), seg=8, rings=5)
+    b.sphere('neck', 0.13, (0, 0, 0.64), K_SKIN, 'body', seg=10, rings=6)
+    # 和風配件（docs/37 7.12）：腰上一圈注連縄（水神的記號）、前面垂兩片紙垂
+    b.torus('rope', 0.295, 0.024, (0, -0.005, 0.3), K_ROPE, 'body', seg=22, tube=4, scale=(1.06, 1.07, 1))
+    for sx in (-1, 1):
+        b.box('shide', (0.055, 0.008, 0.115), (sx * 0.075, -0.318, 0.245), K_PAPER, 'body', rot=(0.1, 0, sx * 0.12))
     if form:
         # 化身：龜殼長出水晶稜（沿著殼的上緣一排）
         for k, a in enumerate((-0.9, -0.45, 0.0, 0.45, 0.9)):
@@ -402,22 +410,24 @@ def build_kappa(form=0):
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
         sh = Vector((sx * 0.27, 0, 0.52))
         hand = Vector((sx * 0.42, -0.04, 0.34)) if sx < 0 else Vector((0.44, -0.1, 0.44))
-        rod(b, 'arm', sh, hand, 0.075, 0.06, K_SKIN, bone, seg=12)
-        b.sphere('hand', 0.08, tuple(hand), K_SKIN, bone, seg=12, rings=8)
+        rod(b, 'arm', sh, hand, 0.075, 0.06, K_SKIN, bone, seg=10)
+        b.sphere('hand', 0.08, tuple(hand), K_SKIN, bone, seg=10, rings=7)
+        if sx < 0:  # 左手握著一根胡瓜（河童的好物；握在手裡、從拳頭上下露出來）
+            b.cone('cucumber', 0.036, 0.03, 0.25, (hand.x - 0.01, hand.y - 0.015, hand.z + 0.03), K_CUC, bone, rot=(-0.25, 0, -0.15), seg=8)
     # 腳：短腿＋黃色的蹼
     for sx, bone in ((-1, 'legL'), (1, 'legR')):
-        rod(b, 'leg', (sx * 0.14, 0, 0.22), (sx * 0.14, -0.02, 0.08), 0.085, 0.075, K_SKIN, bone, seg=12)
-        b.sphere('foot', 0.12, (sx * 0.14, -0.08, 0.06), K_BEAK, bone, scale=(1.0, 1.45, 0.5), seg=14, rings=8)
+        rod(b, 'leg', (sx * 0.14, 0, 0.22), (sx * 0.14, -0.02, 0.08), 0.085, 0.075, K_SKIN, bone, seg=10)
+        b.sphere('foot', 0.12, (sx * 0.14, -0.08, 0.06), K_BEAK, bone, scale=(1.0, 1.45, 0.5), seg=10, rings=6)
     # 頭：同一套臉的規則（眼睛放低、一個大高光、沒有多餘的線）；嘴是黃色的扁嘴
-    b.sphere('head', HR, (0, 0, HC_Z), K_SKIN, 'head', scale=HS, seg=32, rings=20)
+    b.sphere('head', HR, (0, 0, HC_Z), K_SKIN, 'head', scale=HS, seg=24, rings=16)  # 32×20 → 24×16（減面，同提燈小僧）
     b.uv(cyl('hair'))
-    hair_shell(b, 'hair', kappa_hairline, K_HAIR_TEX)
+    hair_shell(b, 'hair', kappa_hairline, K_HAIR_TEX, seg=(44, 28))
     # 第二版（docs/37 第二批）：眼睛與腮紅是畫出來的（同提燈小僧的做法；嘴仍是立體的黃色扁嘴）
     for sx in (-1, 1):
-        decal(b, 'eye', sx * 0.14, 0.9, EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002)
-        decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001)
+        decal(b, 'eye', sx * 0.14, 0.9, EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002, n=(4, 4))
+        decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001, n=(3, 3))
     bz = 0.725
-    b.sphere('beak', 0.1, (0, head_y(0, bz) + 0.035, bz), (K_BEAK, '#f0a020'), 'head', scale=(1.25, 0.9, 0.45), seg=18, rings=12)
+    b.sphere('beak', 0.1, (0, head_y(0, bz) + 0.035, bz), (K_BEAK, '#f0a020'), 'head', scale=(1.25, 0.9, 0.45), seg=14, rings=9)
     # 頭頂的盤子（白色淺盤）：邊緣壓在頭髮上，裡面的水是另一個會發光的網格
     DZ = HC_Z + HR * HS[2] * 0.9
     b.lathe('dish', [(0.0, -0.05), (0.2, -0.05), (0.235, 0.0), (0.24, 0.035), (0.2, 0.045), (0.17, 0.02), (0.0, 0.01)], (0, 0, DZ), K_DISH, 'head', seg=28)
@@ -425,20 +435,27 @@ def build_kappa(form=0):
         # 蓮花冠：盤子外圈一圈粉色花瓣
         for k in range(8):
             a = k / 8 * math.pi * 2
-            b.sphere('lotus', 0.07, (math.cos(a) * 0.25, math.sin(a) * 0.25, DZ + 0.06), K_LOTUS, 'head', scale=(0.55, 0.3, 1.0), rot=(0.35 * math.sin(a), -0.35 * math.cos(a), a), seg=10, rings=6)
+            b.sphere('lotus', 0.07, (math.cos(a) * 0.25, math.sin(a) * 0.25, DZ + 0.06), K_LOTUS, 'head', scale=(0.55, 0.3, 1.0), rot=(0.35 * math.sin(a), -0.35 * math.cos(a), a), seg=8, rings=5)
+    if form:
+        b.torus('dishrim', 0.222, 0.012, (0, 0, DZ + 0.035), K_GOLD, 'head', seg=24, tube=4)  # 化身：盤緣一圈金邊
     g = Builder()
     g.sphere('water', 0.17 * (1.15 if form else 1), (0, 0, DZ + 0.03), K_WATER, 'head', scale=(1, 1, 0.16), seg=18, rings=8)
     # 水盤：浮在右手上方（腰的高度，不擋臉）、一直轉的發光圓盤（故意不接觸身體）
     g.sphere('disc', 0.17, (0.52, -0.14, 0.62), K_WATER, 'disc', scale=(1, 1, 0.2), seg=22, rings=10)
     if form:
         # 雙層水盤：外圈一個發光的環
-        g.torus('disc', 0.23, 0.02, (0.52, -0.14, 0.62), K_WATER, 'disc', seg=24, tube=6)
+        g.torus('disc', 0.23, 0.02, (0.52, -0.14, 0.62), K_WATER, 'disc', seg=20, tube=4)
     if form >= 2:
         # 身邊一圈水環（腰的高度，不接觸身體）
-        g.torus('ring', 0.62, 0.03, (0, 0, 0.42), K_WATER, 'body', seg=40, tube=8)
+        g.torus('ring', 0.62, 0.03, (0, 0, 0.42), K_WATER, 'body', seg=28, tube=4)
+    # （臉的陰影層次、接縫 AO 在 join 之後；見下）
     audit.run(b.parts + g.parts, KAPPA_SPEC, '河童' + ('' if not form else f'（化身{form}）'))
+    humans_jp.tri_report(b)
+    humans_jp.tri_report(g)
+    bake.shade_face(b.parts, {'head', 'eye', 'blush'}, HC_Z, HR)  # 臉的暖色陰影（docs/37 7.9）
     body = b.join('Kappa')
     glow = g.join('GlowWater')
+    bake.bake_ao(body)  # 接縫的接觸陰影（殼緣、腰繩、盤子、手腳接合處）
     arm = lib.make_armature('KappaRig', {
         'root': ((0, 0, 0), (0, 0, 0.12), None),
         'body': ((0, 0, 0.14), (0, 0, 0.6), 'root'),
@@ -469,7 +486,7 @@ def build_kappa(form=0):
         'disc': {1: {'rot': (0, 0, 0), 'loc': (0, 0, 0)}, 13: {'rot': (0, T / 4, 0), 'loc': (0, 0.025, 0)}, 25: {'rot': (0, T / 2, 0), 'loc': (0, 0, 0)}, 37: {'rot': (0, T * 3 / 4, 0), 'loc': (0, 0.025, 0)}, 49: {'rot': (0, T, 0), 'loc': (0, 0, 0)}},
     })
     lib.export_glb(OUT + '/kappa' + ('' if not form else f'-f{form}') + '.glb', [body, glow, arm], animations=True)
-    return sum(len(o.data.polygons) for o in (body, glow))
+    return sum(len(p.vertices) - 2 for o in (body, glow) for p in o.data.polygons)  # 三角形
 
 
 # ── 赤鬼（docs/35 ⑤）：紅皮膚、兩根圓頭的角、深色捲髮、虎皮腰布、右手扛金棒；化身一角變長＋金手環、化身二身上火紋＋背後雷鼓環 ──
