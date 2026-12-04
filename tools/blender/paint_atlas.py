@@ -234,23 +234,34 @@ def paint_hair():
 
 
 def paint_shell():
-    """龜殼（河童；乘在殼的頂點色上）：一格一格的六角甲片，邊緣暗溝、中間有同心的生長紋"""
+    """龜殼（河童；乘在殼的頂點色上）：一格一格的六角甲片——每片自己的明暗（鑲嵌感）、邊緣暗溝＋溝旁一圈亮邊（立體）、
+    中間是一圈圈的生長紋，最中心再疊一個小小的青海波（水紋，和風）。階段 C 第二批加：每片明暗不同、亮邊、青海波。"""
     w, h = 512, 512
     y, x = np.mgrid[0:h, 0:w].astype(np.float64)
     cw = w / 6
     best = np.full((h, w), 1e9)
     second = np.full((h, w), 1e9)
+    tone = np.zeros((h, w))
+    ids = np.zeros((h, w), dtype=np.int64)
+    k = 0
     for row in range(-1, int(h / (cw * 0.87)) + 2):
         for col in range(6):  # 左右是接起來的（% w），只要一圈 6 個；多放會和繞回來的重疊、交界變成整片暗
             cx = col * cw + (cw / 2 if row % 2 else 0)
             cy = row * cw * 0.87
             dd = np.hypot(((x - cx + w / 2) % w) - w / 2, y - cy)
-            second = np.where(dd < best, best, np.minimum(second, dd))
-            best = np.minimum(best, dd)
+            t = 0.5 + 0.5 * math.sin(col * 2.399 + row * 1.7)  # 每片固定的明暗（不用亂數：每次畫都一樣）
+            closer = dd < best
+            second = np.where(closer, best, np.minimum(second, dd))
+            tone = np.where(closer, t, tone)
+            best = np.where(closer, dd, best)
     edge = second - best  # 離兩格交界的距離
-    groove = 1 - 0.45 * np.exp(-(edge / 3.0) ** 2)
+    groove = 1 - 0.5 * np.exp(-(edge / 3.0) ** 2)
+    lip = 1 + 0.07 * np.exp(-(((edge - 7.0) / 3.5) ** 2))  # 溝旁一圈亮邊
     rings = 0.94 + 0.06 * np.cos(best / 6.0 * 2 * math.pi)
-    return to_img(np.clip(0.95 * groove * rings - 0.04 * noise(w, h, 4), 0, 1))
+    # 青海波：每片中心附近的同心半圓（只畫在中心 22 像素內，看起來像一小朵水紋）
+    sea = 1 - 0.1 * (np.cos(best / 4.0 * 2 * math.pi) > 0.6) * (best < 22)
+    tile = 0.9 + 0.1 * tone
+    return to_img(np.clip(0.95 * groove * lip * rings * sea * tile - 0.04 * noise(w, h, 4), 0, 1))
 
 
 def paint_tiger():
