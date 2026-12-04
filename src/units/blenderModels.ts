@@ -243,7 +243,8 @@ export async function loadBlenderEnemyGeometry(url: string, fireColor?: string):
     out.setAttribute('position', g.getAttribute('position'));
     out.setAttribute('normal', g.getAttribute('normal'));
     out.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    // UV：敵人共用的貼圖集（enemyAtlas.ts，docs/37 7.8）；沒有 UV 的舊 .glb 全設 0（= 貼圖集左上角的純白）
+    out.setAttribute('uv', g.getAttribute('uv') ?? new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     parts.push(out);
     g.dispose();
   });
