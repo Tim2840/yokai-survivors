@@ -572,11 +572,8 @@ def build_oni(form=0):
     return sum(len(o.data.polygons) for o in objs)
 
 
-# ── 敵人：村人（D88，Blender 版；實例化網格一次畫幾百隻 → 低面數，三角形 ≤ 600）──
-# 遊戲裡敵人只有約 20 像素高：重點是輪廓（頭巾、火把）與主色，臉照同一套規則但面數很少。
-# 約定同 src/units/humans.ts：腳底 z = 0、身高約 1.3、腳的頂點在 0.16 以下（頂點著色器用它做走路）。
-V_EARTH, V_BELT, V_SKIN, V_HAIR, V_BAND, V_WOOD, V_FOOT, V_EYE, V_FIRE = '#a58563', '#2b2b30', '#f8dcbc', '#6b4532', '#d88a3a', '#6a4b2e', '#3a3029', '#1e1a24', '#ff9a3c'
-VILLAGER_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 600, 'loose_ok': ['flame']}
+# ── 人類敵人共用的小工具（造型本身在 tools/blender/humans_jp.py，docs/37 7.8）：頭的大小、膚色、髮際線、裹頭的邊緣、匯出 ──
+V_SKIN = '#f8dcbc'  # 敵人頭的膚色（humans_jp 的貼片底色要和它一樣）
 
 
 def enemy_hairline(x, y):
@@ -588,56 +585,6 @@ def enemy_hairline(x, y):
     return back + (front - back) * f
 
 
-def build_villager():
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    b.sphere('robe', 0.27, (0, 0, 0.36), V_EARTH, None, scale=(1.0, 0.95, 1.1), seg=8, rings=6)
-    for sx in (-1, 1):
-        b.sphere('hand', 0.075, (sx * 0.3, -0.04, 0.38), V_SKIN, None, seg=4, rings=3)
-        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.065), V_FOOT, None, scale=(1, 1.35, 0.75), seg=4, rings=3)
-    b.sphere('head', HR, (0, 0, HC_Z), V_SKIN, None, scale=HS, seg=10, rings=7)
-    hair_shell(b, 'hair', enemy_hairline, V_HAIR, seg=(12, 8), grow=1.08)
-    for sx in (-1, 1):
-        ex, ez = sx * 0.088, 0.8
-        rx, rz = head_tilt(ex, ez)
-        b.sphere('eye', 0.07, (ex, head_y(ex, ez) + 0.004, ez), V_EYE, None, scale=(0.7, 0.36, 1.2), rot=(rx, 0, rz), seg=6, rings=3)
-        hx, hz = ex - sx * 0.014, ez + 0.04
-        t = head_tilt(hx, hz)
-        b.sphere('hl', 0.026, (hx, head_y(hx, hz) - 0.016, hz), WHITE, None, scale=(1.0, 0.3, 1.2), rot=(t[0], 0, t[1]), seg=5, rings=3)
-    # 頭巾：額頭一圈橙色帶子（壓在髮際線上）＋後面的結
-    b.torus('band', HR * 1.03, 0.038, (0, 0, HC_Z + HR * 0.35), V_BAND, None, rot=(-0.18, 0, 0), seg=10, tube=3, scale=(HS[0], HS[1], 1))
-    # 火把：左手斜舉的木棒＋火焰（火焰在遊戲裡會被調亮、發光）
-    rod(b, 'torch', (-0.3, -0.06, 0.38), (-0.44, -0.14, 0.8), 0.03, 0.03, V_WOOD, None, seg=5)
-    b.lathe('flame', [(0.0, 0.0), (0.09, 0.02), (0.06, 0.16), (0.0, 0.26)], (-0.44, -0.14, 0.8), V_FIRE, None, seg=5, close_bottom=False)
-    audit.run(b.parts, VILLAGER_SPEC, '村人')
-    ob = b.join('Villager')
-    lib.export_glb(OUT + '/villager.glb', [ob], animations=False)
-    tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
-    use_head(0.94, 0.36, (1.1, 0.98, 0.96))
-    return tris
-
-
-# ── 敵人共用的底子（村人、足輕、弓手、退魔僧）：身體、手、腳、頭、頭髮、眼睛；各自再加帽子、武器 ──
-def enemy_base(b, robe, bscale=(1.0, 0.95, 1.1), hair=V_HAIR, collar=True, eye_z=0.8, head_seg=(10, 7)):
-    b.sphere('robe', 0.27, (0, 0, 0.36), robe, None, scale=bscale, seg=8, rings=6)
-    for sx in (-1, 1):
-        if collar:
-            rod(b, 'collar', (sx * 0.1, -0.2, 0.6), (0, -0.25, 0.47), 0.03, 0.03, '#f4efe4', None, seg=4)
-        b.sphere('hand', 0.075, (sx * 0.3 * bscale[0], -0.04, 0.38), V_SKIN, None, seg=4, rings=3)
-        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.065), V_FOOT, None, scale=(1, 1.35, 0.75), seg=4, rings=3)
-    b.sphere('head', HR, (0, 0, HC_Z), V_SKIN, None, scale=HS, seg=head_seg[0], rings=head_seg[1])
-    if hair:
-        hair_shell(b, 'hair', enemy_hairline, hair, seg=(12, 8), grow=1.08)
-    for sx in (-1, 1):
-        ex, ez = sx * 0.088, eye_z
-        rx, rz = head_tilt(ex, ez)
-        b.sphere('eye', 0.07, (ex, head_y(ex, ez) + 0.004, ez), V_EYE, None, scale=(0.7, 0.36, 1.2), rot=(rx, 0, rz), seg=6, rings=3)
-        hx, hz = ex - sx * 0.014, ez + 0.04
-        t = head_tilt(hx, hz)
-        b.sphere('hl', 0.026, (hx, head_y(hx, hz) - 0.016, hz), WHITE, None, scale=(1.0, 0.3, 1.2), rot=(t[0], 0, t[1]), seg=5, rings=3)
-
-
 def finish_enemy(b, spec, label, name, fname):
     audit.run(b.parts, spec, label)
     ob = b.join(name)
@@ -647,113 +594,6 @@ def finish_enemy(b, spec, label, name, fname):
     return tris
 
 
-def arc(b, name, x0, z0, radius, half_deg, r, color, n=6, sign=-1):
-    """半圓弧（弓）：弧在 x–z 平面，兩端在 x = x0、最凸處離身體最遠（sign = -1 往 -x 凸）。沿弧排 n 段的細桿，回傳兩端點"""
-    ha = math.radians(half_deg)
-    pts = []
-    for i in range(n + 1):
-        a = -ha + 2 * ha * i / n
-        pts.append((x0 + sign * radius * (math.cos(a) - math.cos(ha)), -0.14, z0 + radius * math.sin(a)))
-    for i in range(n):
-        rod(b, name, pts[i], pts[i + 1], r, r, color, None, seg=4)
-    return pts
-
-
-ASHIGARU_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 700, 'loose_ok': ['hl']}
-YUMI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 700}
-TAIMASOU_SPEC = {'head': ['head'], 'hair': [], 'eyes': ['eye'], 'bald': True, 'max_tris': 900}
-
-
-def build_ashigaru():
-    """足輕：藍灰胴甲、草黃陣笠（帽頂紅點）、胸前一面大圓盾（朱色，金色盾心）——輪廓靠「大斗笠＋大圓盾」"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#6b7a8f', bscale=(1.12, 1.0, 1.1), collar=False, head_seg=(9, 6))
-    # 陣笠：寬寬的圓錐帽，蓋到眉毛上
-    b.lathe('jingasa', [(0.42, 0.0), (0.43, 0.02), (0.3, 0.07), (0.1, 0.17), (0.0, 0.21)], (0, 0, HC_Z + 0.2), '#c9a86a', None, seg=9)
-    b.sphere('crest', 0.05, (0, 0, HC_Z + 0.4), '#d8453a', None, seg=5, rings=3)
-    # 盾：胸前的大圓盾（朱色）＋深色盾緣＋金色中心
-    b.cone('shield', 0.36, 0.36, 0.07, (0, -0.36, 0.42), '#d88a3a', None, rot=(math.pi / 2, 0, 0), seg=10)
-    b.torus('shieldrim', 0.36, 0.035, (0, -0.4, 0.42), V_FOOT, None, rot=(math.pi / 2, 0, 0), seg=10, tube=3)
-    b.sphere('boss', 0.08, (0, -0.42, 0.42), '#e8c25a', None, scale=(1, 0.6, 1), seg=5, rings=3)
-    return finish_enemy(b, ASHIGARU_SPEC, '足輕', 'Ashigaru', 'ashigaru.glb')
-
-
-def build_yumi():
-    """弓手：綠衣、白頭帶（兩條飄帶）、左手邊一把豎著的大弓＋弦、背後一筒箭——輪廓靠「大弓」"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#5f8a74', bscale=(0.95, 0.92, 1.15))
-    b.torus('band', HR * 1.03, 0.036, (0, 0, HC_Z + HR * 0.3), '#f4efe4', None, rot=(-0.12, 0, 0), seg=10, tube=3, scale=(HS[0], HS[1], 1))
-    rod(b, 'tail', (0.05, HR * 1.0, HC_Z + 0.08), (0.12, HR * 1.18, HC_Z - 0.12), 0.03, 0.02, '#f4efe4', None, seg=4)
-    # 弓：左手邊（-x）一把豎著的半圓大弓，最凸處離身體約 0.35 公尺；弦在兩端之間
-    pts = arc(b, 'bow', -0.3, 0.55, 0.5, 70, 0.032, '#6a4b2e', n=6, sign=-1)
-    rod(b, 'string', pts[0], pts[-1], 0.012, 0.012, '#f4efe4', None, seg=4)
-    # 背後的箭筒＋箭羽
-    rod(b, 'quiver', (0.1, 0.22, 0.4), (0.18, 0.28, 0.84), 0.07, 0.07, '#7a5a38', None, seg=6)
-    b.sphere('fletch', 0.055, (0.2, 0.28, 0.9), '#f4efe4', None, seg=5, rings=3)
-    return finish_enemy(b, YUMI_SPEC, '弓手', 'Yumi', 'yumi.glb')
-
-
-def build_taimasou():
-    """退魔僧（小頭目，遊戲裡放大 2.4 倍）：光頭、紫色僧衣、金色袈裟斜披、脖子一串大念珠、右手錫杖＋金環"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#6a4a9a', bscale=(1.15, 1.05, 1.15), hair=None, eye_z=0.82)
-    # 袈裟：從左肩斜到右腰的一條金帶
-    rod(b, 'kesa', (-0.17, -0.27, 0.58), (0.2, -0.32, 0.2), 0.05, 0.05, '#e8c25a', None, seg=5)
-    # 念珠：脖子一圈深色大珠
-    for i in range(8):
-        a = math.radians(i * 45)
-        b.sphere('bead', 0.04, (0.2 * math.sin(a), -0.2 * math.cos(a), 0.62), '#3a2a20', None, seg=4, rings=3)
-    # 錫杖：右手一根長杖＋頂端金色的環
-    rod(b, 'staff', (0.36, -0.1, 0.0), (0.36, -0.1, 1.25), 0.026, 0.026, '#6a4b2e', None, seg=5)
-    b.torus('ring', 0.1, 0.022, (0.36, -0.1, 1.3), '#e8c25a', None, rot=(math.pi / 2, 0, 0), seg=10, tube=3)
-    return finish_enemy(b, TAIMASOU_SPEC, '退魔僧', 'Taimasou', 'taimasou.glb')
-
-
-KAWAGARI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 1000, 'loose_ok': ['hl']}
-
-
-def build_kawagari():
-    """獵河武士（第 2 關頭目，D95，遊戲裡放大 2.4 倍）：青綠上衣＋深紫袴、頭頂髮髻、白鉢卷（後面兩條飄帶）、
-    左腰一把斜插的長刀（深色鞘、白柄、金鍔）、右肩扛一圈捲起來的網——輪廓靠「髮髻＋長刀＋肩上的網」"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#2f6f7a', bscale=(1.12, 1.02, 1.1))
-    # 袴：腰以下一圈深紫的寬裙褲（蓋住身體下半，腳露出來）
-    b.cone('hakama', 0.3, 0.25, 0.2, (0, 0, 0.2), '#3a3550', None, seg=10)
-    # 髮髻：頭頂往後一小段（埋進頭髮裡）
-    rod(b, 'topknot', (0, 0.02, HC_Z + HR * 0.92), (0, 0.16, HC_Z + HR * 1.02), 0.045, 0.04, V_HAIR, None, seg=5)
-    # 鉢卷＋後面兩條飄帶
-    b.torus('band', HR * 1.03, 0.036, (0, 0, HC_Z + HR * 0.3), '#f4efe4', None, rot=(-0.12, 0, 0), seg=10, tube=3, scale=(HS[0], HS[1], 1))
-    for sx in (-1, 1):
-        rod(b, 'tail', (sx * 0.04, HR * 1.0, HC_Z + 0.08), (sx * 0.1, HR * 1.2, HC_Z - 0.1), 0.028, 0.02, '#f4efe4', None, seg=4)
-    # 長刀：左腰斜插（鞘從前下往後上），刀柄朝前、金色刀鍔
-    rod(b, 'saya', (-0.28, -0.12, 0.3), (0.26, 0.5, 0.5), 0.034, 0.03, '#2b2b30', None, seg=5)
-    rod(b, 'tsuka', (-0.28, -0.12, 0.3), (-0.42, -0.3, 0.25), 0.035, 0.035, '#f4efe4', None, seg=5)
-    b.torus('tsuba', 0.055, 0.016, (-0.29, -0.13, 0.3), '#e8c25a', None, rot=(math.pi / 2, 0, 0.9), seg=8, tube=3)
-    # 網：右肩扛一圈（壓在肩上，往後斜），上面幾個結
-    net_c, net_rot, net_r = (0.24, 0.05, 0.6), (0.3, 1.2, 0), 0.17
-    b.torus('net', net_r, 0.05, net_c, '#c8b48a', None, rot=net_rot, seg=10, tube=4)
-    # 網上的結：放在網圈的中心線上（套用網圈同一個旋轉，Blender 的 XYZ 歐拉角 = Rz·Ry·Rx）
-    rx, ry, _ = net_rot
-    for k in range(4):
-        a = k * math.pi / 2 + 0.4
-        x, y, z = net_r * math.cos(a), net_r * math.sin(a), 0.0
-        y, z = y * math.cos(rx) - z * math.sin(rx), y * math.sin(rx) + z * math.cos(rx)
-        x, z = x * math.cos(ry) + z * math.sin(ry), -x * math.sin(ry) + z * math.cos(ry)
-        b.sphere('knot', 0.04, (net_c[0] + x, net_c[1] + y, net_c[2] + z), '#a8925e', None, seg=4, rings=3)
-    return finish_enemy(b, KAWAGARI_SPEC, '獵河武士', 'Kawagari', 'kawagari.glb')
-
-
-SOHEI_SPEC = {'head': ['head'], 'hair': ['hood'], 'eyes': ['eye'], 'max_tris': 700, 'loose_ok': ['hl']}
-
-
 def hood_line(x, y):
     """裹頭的邊緣：前面在額頭（和頭髮一樣），兩側與後面一路包到脖子（只露出臉）"""
     yn = -y / (HR * HS[1])
@@ -761,72 +601,6 @@ def hood_line(x, y):
     front = HC_Z + HR * (0.45 - 0.12 * smooth(abs(x) / (0.8 * HR)))
     back = HC_Z - HR * 0.95
     return back + (front - back) * f
-SHINOBI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 700, 'loose_ok': ['hl']}
-ONMYOJI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 700, 'loose_ok': ['hl']}
-TAIKO_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'max_tris': 700, 'loose_ok': ['hl']}
-
-
-def build_sohei():
-    """僧兵（E-2，護法）：白色裹頭（往後包住頭、臉露在前面）、灰紫僧衣、右手長薙刀——輪廓靠「白頭巾＋比人高的長柄刀」"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#4b4f63', bscale=(1.12, 1.02, 1.12), hair=None, eye_z=0.8)
-    # 裹頭：像頭髮一樣貼著頭的一整片白布（只露出臉，邊緣在額頭）＋垂到肩膀的布尾
-    hair_shell(b, 'hood', hood_line, '#dfe8f6', seg=(12, 8), grow=1.1)  # 冷白（暖白在暖光下會像皮膚，轉檯圖抓到的）
-    b.sphere('hoodtail', 0.16, (0, 0.2, HC_Z - 0.26), '#dfe8f6', None, scale=(1.4, 0.6, 1.0), seg=6, rings=4)
-    # 薙刀：右手一根長柄＋頂端的彎刃
-    rod(b, 'pole', (0.36, -0.1, 0.0), (0.36, -0.1, 1.32), 0.024, 0.024, '#6a4b2e', None, seg=5)
-    b.cone('blade', 0.07, 0.0, 0.34, (0.38, -0.1, 1.48), '#d6dde4', None, rot=(0, 0.2, 0), seg=4, scale=(1, 0.35, 1))
-    return finish_enemy(b, SOHEI_SPEC, '僧兵', 'Sohei', 'sohei.glb')
-
-
-def build_shinobi():
-    """探子（E-2，衝刺）：深藍緊身衣、深色頭巾、面巾遮住下半臉、紅色長巾往後飄、背後斜背短刀——輪廓靠「蒙面＋紅飄巾」，體型瘦小"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#2c3350', bscale=(0.9, 0.88, 1.08), hair='#3a4266', collar=False)
-    # 面巾：蓋住臉的下半（在眼睛下面）
-    b.sphere('mask', HR * 0.98, (0, -0.02, HC_Z - 0.1), '#3a4266', None, scale=(1.04, 1.0, 0.62), seg=10, rings=6)
-    # 紅長巾：從後腦往後下方飄
-    rod(b, 'scarf', (0.0, HR * 0.9, HC_Z + 0.05), (0.08, HR * 1.6, HC_Z - 0.2), 0.035, 0.03, '#d8453a', None, seg=4)
-    # 背後斜背的短刀
-    rod(b, 'blade', (-0.2, 0.24, 0.3), (0.2, 0.26, 0.82), 0.028, 0.028, '#2b2b30', None, seg=5)
-    return finish_enemy(b, SHINOBI_SPEC, '探子', 'Shinobi', 'shinobi.glb')
-
-
-def build_onmyoji():
-    """陰陽師（E-2，紅圈）：高高的黑色烏帽子、淡藍白狩衣、兩邊垂下的寬袖、右手一張白符紙（紅印）——輪廓靠「高帽子」"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#dfe8f2', bscale=(1.08, 1.0, 1.12))
-    # 烏帽子：頭頂一個往後微斜的高帽（底部壓進頭髮裡）
-    b.cone('eboshi', 0.17, 0.12, 0.42, (0, 0.06, HC_Z + HR * 0.85 + 0.17), '#1f1f26', None, rot=(0.22, 0, 0), seg=8)
-    # 寬袖：身體兩側往下垂
-    for sx in (-1, 1):
-        b.sphere('sleeve', 0.15, (sx * 0.33, 0.0, 0.33), '#dfe8f2', None, scale=(0.55, 0.9, 1.15), seg=7, rings=5)
-    # 符紙：右手前面一張豎起來的白紙＋紅印
-    b.box('ofuda', (0.12, 0.016, 0.24), (0.3, -0.24, 0.52), '#f6efd2', None)
-    b.box('seal', (0.05, 0.02, 0.05), (0.3, -0.25, 0.56), '#d8453a', None)
-    return finish_enemy(b, ONMYOJI_SPEC, '陰陽師', 'Onmyoji', 'onmyoji.glb')
-
-
-def build_taiko():
-    """太鼓兵（E-2，鼓舞）：紅頭帶、土黃短衣、胸前一面大太鼓（朱紅鼓身、米白鼓面）、兩手各一根鼓棒——輪廓靠「大鼓」"""
-    lib.reset()
-    use_head(0.86, 0.31, (1.02, 0.98, 0.96))
-    b = Builder()
-    enemy_base(b, '#c9a86a', bscale=(1.08, 1.0, 1.08), collar=False)
-    b.torus('band', HR * 1.03, 0.036, (0, 0, HC_Z + HR * 0.3), '#d8453a', None, rot=(-0.12, 0, 0), seg=10, tube=3, scale=(HS[0], HS[1], 1))
-    # 大鼓：胸前橫掛，鼓面朝前
-    b.cone('drum', 0.26, 0.26, 0.22, (0, -0.38, 0.4), '#c8402f', None, rot=(math.pi / 2, 0, 0), seg=12)
-    b.cone('drumhead', 0.22, 0.22, 0.02, (0, -0.5, 0.4), '#efe2c4', None, rot=(math.pi / 2, 0, 0), seg=12)
-    # 鼓棒
-    for sx in (-1, 1):
-        rod(b, 'stick', (sx * 0.3, -0.1, 0.38), (sx * 0.42, -0.3, 0.72), 0.022, 0.022, '#6a4b2e', None, seg=4)
-    return finish_enemy(b, TAIKO_SPEC, '太鼓兵', 'Taiko', 'taiko.glb')
 
 
 def build_torii():
