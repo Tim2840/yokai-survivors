@@ -92,11 +92,11 @@ def paint_dou():
     0.66～0.7 腰帶（黃土色）、0.7～1 草摺（一片一片的甲片，片與片之間有縫，編繩橫向兩排）"""
     w, h = 256, 128
     W, H = w * SS, h * SS
-    im = Image.new('RGBA', (W, H), hexrgb('#3e5c9c') + (255,))
+    im = Image.new('RGBA', (W, H), hexrgb('#4a70c4') + (255,))
     d = ImageDraw.Draw(im)
-    lace = hexrgb('#e8503a')
+    lace = hexrgb('#ff6040')
     dark = hexrgb('#1c2440')
-    hi = hexrgb('#6f8cc8')
+    hi = hexrgb('#8eaae6')
     # 領口
     d.rectangle([0, 0, W, 0.1 * H], fill=hexrgb('#283454'))
     # 五段甲片
@@ -113,35 +113,36 @@ def paint_dou():
         for dx in (-0.008, 0.008):
             d.rectangle([x + (dx - 0.003) * W, top * H, x + (dx + 0.003) * W, bot * H], fill=lace)
     # 腰帶
-    d.rectangle([0, 0.66 * H, W, 0.71 * H], fill=hexrgb('#c8a050'))
+    d.rectangle([0, 0.66 * H, W, 0.71 * H], fill=hexrgb('#ffd466'))
     # 草摺：一片一片（每圈 10 片），片間的縫＋兩排橫向編繩
-    d.rectangle([0, 0.71 * H, W, H], fill=hexrgb('#35528f'))
+    d.rectangle([0, 0.71 * H, W, H], fill=hexrgb('#4266b4'))
     for i in range(10):
         x = i / 10 * W
         d.rectangle([x - 0.005 * W, 0.71 * H, x + 0.005 * W, H], fill=dark)
-    for yy in (0.8, 0.9):
-        d.rectangle([0, yy * H, W, (yy + 0.025) * H], fill=lace)
+    for yy in (0.8, 0.9):  # 草摺的編繩：金黃（遊戲距離下身上的一條亮帶）
+        d.rectangle([0, yy * H, W, (yy + 0.035) * H], fill=hexrgb('#ffd466'))
     d.rectangle([0, 0.97 * H, W, H], fill=dark)
     return pa.down(im, w, h)
 
 
 def paint_kasa():
-    """陣笠（真實顏色；u 繞一圈 u = 0.75 是正面、v 由帽頂到帽緣）：黑漆＋放射狀的骨（暗線）、正面金色三巴紋、帽緣一圈金"""
+    """陣笠（真實顏色；u 繞一圈 u = 0.75 是正面、v 由帽頂到帽緣）：朱漆＋放射狀的骨（暗線）、正面金色三巴紋、帽緣一圈金＋最外一條暗線。
+    第一版是黑漆：夜晚的深綠地面上，200 隻的黑帽子連成一整圈黑，分不出一隻一隻（主 session 審核）→ 朱漆，頂視角每隻都是一個亮的圓；
+    最外緣的暗線讓擠在一起的帽子之間有一條分界。"""
     w, h = 128, 128
     W, H = w * SS, h * SS
-    t = np.linspace(0, 1, H)[:, None]
-    base = np.array(hexrgb('#3a3442'), float) * (1.05 - 0.25 * t) + np.array(hexrgb('#5a5068'), float) * 0.25 * t  # 帽頂比帽緣暗一點點
-    arr = np.repeat(base[:, None, :] if base.ndim == 2 else base, W, axis=1).reshape(H, W, 3)
-    im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+    im = pa.vgrad(W, H, [(0.0, '#f06a40'), (0.5, '#dc4a2c'), (0.85, '#c03a22'), (1.0, '#b03420')])
     d = ImageDraw.Draw(im)
     for i in range(12):
         x = i / 12 * W
-        d.line([x, 0, x, H], fill=hexrgb('#221e28'), width=2 * SS)
-    gold = hexrgb('#f0c85a')
-    d.rectangle([0, 0.88 * H, W, H], fill=gold)
-    d.rectangle([0, 0.86 * H, W, 0.88 * H], fill=hexrgb('#a07830'))
-    # 三巴紋（正面 u = 0.75；橫向會被展開拉寬 → 橫向半徑小一點）
-    cx, cy = 0.75 * w, 0.58 * h
+        d.line([x, 0, x, 0.84 * H], fill=hexrgb('#9a2c1a'), width=2 * SS)
+    gold = hexrgb('#ffd466')
+    d.rectangle([0, 0.86 * H, W, 0.95 * H], fill=gold)
+    d.rectangle([0, 0.84 * H, W, 0.86 * H], fill=hexrgb('#7a2414'))
+    d.rectangle([0, 0.95 * H, W, H], fill=hexrgb('#2a1410'))
+    # 三巴紋（正面 u = 0.75；橫向會被展開拉寬 → 橫向半徑小一點）：金色，外圈一條暗線讓它在朱色上清楚
+    cx, cy = 0.75 * w, 0.56 * h
+    pa.ellipse(d, cx, cy, 0.12 * w, 0.22 * h, fill=hexrgb('#5a1a10'))
     pa.ellipse(d, cx, cy, 0.105 * w, 0.2 * h, outline=gold, width=3 * SS)
     pa.tomoe(d, cx, cy, 0.085 * w, 0.16 * h, gold)
     return pa.down(im, w, h)
@@ -172,7 +173,7 @@ def paint_shield():
 def paint_sode():
     """袖（肩甲）：四段橫向甲片（藍漆）＋朱色編繩"""
     w, h = 64, 64
-    im = Image.new('RGBA', (w * SS, h * SS), hexrgb('#3e5c9c') + (255,))
+    im = Image.new('RGBA', (w * SS, h * SS), hexrgb('#4a70c4') + (255,))
     d = ImageDraw.Draw(im)
     for k in range(4):
         y1 = (k + 1) / 4 * h * SS

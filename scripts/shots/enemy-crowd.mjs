@@ -1,5 +1,6 @@
 // 敵人造型的驗收（docs/37 7.8）：①一隻的近景（臉、盔甲的貼圖）②同一種 200 隻滿場（手機直式、遊玩鏡頭：分不分得出來、會不會和地面混在一起）＋ draw call／三角形。
-// 用法：NODE_PATH=node_modules node scripts/shots/enemy-crowd.mjs <標籤> <敵人 id> [數量=200] → screenshots/crowd-<標籤>-{face,crowd}.png
+// ③ 60 隻剛圍過來（還沒擠成一圈）。
+// 用法：NODE_PATH=node_modules node scripts/shots/enemy-crowd.mjs <標籤> <敵人 id> [數量=200] → screenshots/crowd-<標籤>-{face,crowd,spread}.png
 import { launch, openPage, startRun, VIEWPORTS } from '../regress/lib.mjs';
 import { waitBlender } from './helpers.mjs';
 
@@ -49,6 +50,27 @@ const browser = await launch();
   }, [id, n]);
   await page.screenshot({ path: `screenshots/crowd-${tag}-crowd.png` });
   console.log(JSON.stringify(perf));
+  await ctx.close();
+}
+{
+  // ③ 比較常見的情況：60 隻剛圍過來（還沒擠成一圈），手機直式、預設跟隨鏡頭——一隻一隻分不分得出來
+  const ctx = await openPage(browser, VIEWPORTS[0], '?q=4&seed=93&model=blender');
+  const { page } = ctx;
+  await startRun(ctx);
+  await waitBlender(page);
+  await page.evaluate((id) => {
+    const g = window.__game;
+    g.god = true;
+    g.teleport(0, 0);
+    g.setCamera(0, g.playCamera.pitch, g.playCamera.dist);
+    g.spawn(id, 60);
+    g.tankEnemies();
+    for (let i = 0; i < 24; i++) g.advance(0.05);
+    g.freeze(true);
+    g.render();
+    g.render();
+  }, id);
+  await page.screenshot({ path: `screenshots/crowd-${tag}-spread.png` });
   await ctx.close();
 }
 await browser.close();
