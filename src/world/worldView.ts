@@ -130,7 +130,11 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       const along = d * Math.cos(da);
       const across = Math.abs(d * Math.sin(da));
       const onRamp = Math.abs(da) < Math.PI / 2 && across < pl.rampWidth / 2 + 0.5 && along > pl.r - 2 && along < pl.r + pl.height * 1.6 + 3;
-      if (onRamp) ramp = Math.max(ramp, 1 - Math.max(0, (across - pl.rampWidth / 2 + 1.5) / 2));
+      // 坡道（A4：A3 整片塗泥土，俯瞰太大片太深）→ 兩條車轍，中間與兩邊留草
+      if (onRamp) {
+        const rut = Math.abs(across - pl.rampWidth * F.rut.offset);
+        ramp = Math.max(ramp, 1 - Math.min(1, Math.max(0, (rut - F.rut.width / 2) / 0.35)));
+      }
       else if (Math.abs(d - pl.r) < 2.5) rim = 1;
     }
     return [rim, ramp];
@@ -439,6 +443,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   // 稻田的田埂（docs/37 第 7 節 A2）：外框＋格與格之間，低低的長條（沒有碰撞，走得過去）
   if (textured) {
     const RG = F.ridge;
+    const riceGeo = new THREE.ConeGeometry(F.rice.width, F.rice.height, 4, 1, true).translate(0, F.rice.height / 2, 0);
     for (const p of paddies) {
       const lines: [number, number, number, number][] = [];
       for (let i = 0; i <= p.nx; i++) {
@@ -456,11 +461,13 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       for (let i = 0; i < p.nx; i++) {
         for (let j = 0; j < p.nz; j++) {
           for (let r = 0; r < RC.rows; r++) {
-            const rx = p.x - p.w / 2 + cw * i + cw / 2;
+            // 一株一株（A4）：每株是一個細的四角錐（4 個三角形），沿著一排每 RC.gap 公尺一株
             const rz = p.z - p.d / 2 + cd * j + ((r + 0.5) / RC.rows) * cd;
-            const g = new THREE.BoxGeometry(cw - 0.9, RC.height * 2, RC.width);
-            place(g, worldMat, 'decor', rx, map.heightAt(rx, rz), rz, 0, 1, 1, 1, RC.color, undefined);
-            g.dispose();
+            const n = Math.max(1, Math.floor((cw - 0.8) / RC.gap));
+            for (let q2 = 0; q2 < n; q2++) {
+              const rx = p.x - p.w / 2 + cw * i + 0.4 + (q2 + 0.5) * ((cw - 0.8) / n);
+              place(riceGeo, worldMat, 'decor', rx, map.heightAt(rx, rz), rz, (q2 * 1.7) % 3, 1, 1, 1, RC.color, undefined);
+            }
           }
         }
       }
@@ -479,6 +486,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         }
       }
     }
+    riceGeo.dispose();
   }
 
   // 區塊：WORLD_TEX.chunk 公尺見方一格，同一格、同一個材質的全部合併成一個網格（保留視錐剔除；draw call = 看得到的格數）
@@ -581,6 +589,35 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         if (!outside(x, z, V.roadClear)) continue;
         put(pick(V.treeKinds), x, z, vr.range(0, Math.PI * 2), vr.range(1.0, 1.5));
       }
+    }
+    // 神社主題（A4）：地圖外一側，從邊界往外一條參道：一排鳥居、兩側石燈籠、盡頭是拜殿，旁邊一棵神木
+    const SC = theme.shrineComplex;
+    if (SC) {
+      const sides = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      // 選離聚落最遠的那一邊
+      let best = sides[0];
+      let bestD = -1;
+      for (const sd of sides) {
+        const px = sd[0] * (half + 20);
+        const pz = sd[1] * (half + 20);
+        const dmin = Math.min(...centers.map(([cx, cz]) => Math.hypot(cx - px, cz - pz)));
+        if (dmin > bestD) [best, bestD] = [sd, dmin];
+      }
+      const [nx, nz] = best;
+      const tx = -nz;
+      const tz = nx;
+      const yawIn = Math.atan2(-nx, -nz); // 正面朝地圖
+      const at = (d: number, side = 0): [number, number] => [nx * d + tx * side, nz * d + tz * side];
+      for (let k = 0; k < SC.torii; k++) {
+        const [x, z] = at(half + SC.from + k * SC.spacing);
+        put('torii_w', x, z, yawIn + Math.PI / 2 * 0);
+        if (k % SC.lanternEvery === 0) for (const sd of [-2.6, 2.6]) put('tourou', ...at(half + SC.from + k * SC.spacing + SC.spacing / 2, sd), yawIn);
+      }
+      const end = half + SC.from + SC.torii * SC.spacing + 4;
+      put('haiden', ...at(end + 2.5), yawIn);
+      put('shinboku', ...at(end - 1, 9), 0);
+      for (const sd of [-6.5, 6.5]) put('ishigaki', ...at(end - 4, sd), yawIn + Math.PI / 2);
+      centers.push(at(end));
     }
     // 聚落之間的林帶（竹林、松林為主）＋路邊幾段石垣
     for (let k = 0; k < Math.round(V.forest * scale); k++) {

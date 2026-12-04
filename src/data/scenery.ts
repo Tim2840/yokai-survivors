@@ -71,7 +71,9 @@ export const FIELDS = {
   /** 稻田的水面：發光頂點的強度（不加光源、不加 draw call；夜空映在水上的感覺） */
   waterGlow: 0.16,
   /** 秧苗：每格幾排、排的寬與高 */
-  rice: { rows: 4, width: 0.09, height: 0.16, color: '#6fa04e' },
+  rice: { rows: 4, gap: 0.5, width: 0.07, height: 0.3, color: '#6fa04e' },
+  /** 台地坡道上的兩條車轍（離中線 offset × 坡道寬、寬 width 公尺） */
+  rut: { offset: 0.2, width: 0.55 },
   ridge: { width: 0.32, height: 0.14, color: '#5f7a4a' },
   pathWidth: 1.3,
   pathDirt: 0.75,
@@ -89,6 +91,8 @@ export interface MapTheme {
   village: Partial<{ clusters: number; houses: [number, number]; weights: Record<string, number>; forest: number; forestKinds: Record<string, number>; treeKinds: Record<string, number>; innerTrees: number; walls: number; clusterTrees: number }>;
   /** 每個聚落都可以有一座小社殿（竹林山道：參拜路上的小村） */
   shrinePerCluster: boolean;
+  /** 神社主題：地圖外一側一座神社（參道上一排鳥居、兩側石燈籠、拜殿、神木） */
+  shrineComplex?: { torii: number; spacing: number; lanternEvery: number; from: number };
   fields: number;
   mountainColor: string;
 }
@@ -100,8 +104,9 @@ export const MAP_THEMES: Record<string, MapTheme> = {
       clusters: 3,
       houses: [3, 5],
       weights: { minka: 1.6, machiya: 0.8, kura: 0.5, well: 0.5, hokora: 1.6 },
-      forest: 85,
-      forestKinds: { bamboo: 0.75, pine: 0.2, sakura: 0.05 },
+      // 竹林要密（A4）：林帶大多用便宜版竹叢（104 三角形，原版 290），棵數多一倍
+      forest: 170,
+      forestKinds: { bamboo_lo: 0.7, bamboo: 0.08, pine: 0.18, sakura: 0.04 },
       treeKinds: { bamboo: 0.6, pine: 0.3, sakura: 0.1 },
       innerTrees: 14,
       walls: 14,
@@ -112,6 +117,27 @@ export const MAP_THEMES: Record<string, MapTheme> = {
     mountainColor: '#1e3a30',
   },
 };
+MAP_THEMES.shrine = {
+  id: 'shrine',
+  village: {
+    clusters: 2,
+    houses: [3, 5],
+    weights: { minka: 1.2, machiya: 1.6, kura: 0.6, well: 0.5 },
+    forest: 90,
+    forestKinds: { pine: 0.55, sakura: 0.3, bamboo_lo: 0.15 },
+    treeKinds: { sakura: 0.45, pine: 0.45, bamboo: 0.1 },
+    innerTrees: 12,
+    walls: 10,
+    clusterTrees: 5,
+  },
+  shrinePerCluster: false,
+  shrineComplex: { torii: 5, spacing: 4.5, lanternEvery: 2, from: 4 },
+  fields: 2,
+  mountainColor: '#21402f',
+};
+
+/** 一局裡輪流：村落 → 竹林山道 → 神社 → 村落…（A4 起三種） */
+const THEME_ORDER = ['village', 'bambooPath', 'shrine'];
 export function themeForStage(stageIndex: number): MapTheme {
-  return stageIndex % 2 === 1 ? MAP_THEMES.bambooPath : MAP_THEMES.village;
+  return MAP_THEMES[THEME_ORDER[((stageIndex % THEME_ORDER.length) + THEME_ORDER.length) % THEME_ORDER.length]];
 }
