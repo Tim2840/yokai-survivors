@@ -117,3 +117,40 @@ typecheck ✓、npm test 464 ✓、check:main ✓。
 **截圖**：`screenshots/review/turnaround-kappa-v2.jpg`、`turnaround-oni-v2b.jpg`、`turnaround-chochin-v6.jpg`。
 
 **還看得到的缺點**：斜 45° 看腮紅貼片的邊緣還有一條很淡的線；赤鬼的嘴在遊戲距離太小；河童頭髮的髮束仍有一點規則感。
+## 7. 古代日本全面翻新（D105，使用者 2026-12-04）
+
+> 使用者：「我想要你的地圖角色敵人美術全面大翻新，可以由適合的風格（古代日本風格）免費素材去幫我改成適合的建模，適當時候可以分發給其他 session」
+> 拍板：**角色與敵人保留 Q 版大頭（D88 不變）**，只把服裝、武器、配件換成古代日本風（照素材或參考重做）；**順序：地圖先，角色與敵人隨後**。
+
+### 7.1 素材調查結果（2026-12-04，主 session 用 curl 逐頁核實授權）
+
+能連的來源：opengameart.org（curl 可，WebFetch 被擋）、api.polyhaven.com、ambientcg.com、quaternius.com。連不到：sketchfab、itch.io、Godot 素材庫、kaylousberg；kenney.nl、poly.pizza 網站本身回 403。
+
+| 素材 | 來源 | 作者 | 授權 | 用途 |
+|---|---|---|---|---|
+| lowpoly-sakura-tree | opengameart.org/content/lowpoly-sakura-tree | Light Game Studio | CC0 | 櫻花樹 |
+| free-bamboo-v1 | opengameart.org/content/free-bamboo-v1 | Yughues | CC0 | 竹林 |
+| low-poly-lantern-game-asset | opengameart.org/content/low-poly-lantern-game-asset | PolygonDan | CC0 | 吊燈籠參考 |
+| katana／low-poly-katana-0／cartoony-japanese-sword | 同站 | Clint Bellanger／tbbk／_kev_dev | CC0 | 武士刀（敵人武器） |
+| kunai、lowpoly-ninja-shurikens | 同站 | thosakwe／iPoly3D | CC0 | 忍者武器 |
+| 3d-lowpoly-samurai-with-animations-fbx-format | 同站 | null-painter-error | CC-BY 4.0 | 武士（比例不是 Q 版：只參考服裝與動畫） |
+| mini-ninja-1 | 同站 | TMPxyz | CC-BY 3.0 | 忍者參考 |
+| 木頭、瓦、灰泥、茅草、石牆、石板等貼圖 | ambientcg.com、Poly Haven | — | CC0 | 建築與地面材質 |
+
+不收（授權不符）：shrine-shinto-japan（LGPL）、yumi 弓（CC-BY-SA）、low-poly-tower-glest（GPL）、three-characters（CC-BY-SA）、CGTrader／Fab／itch.io 的日式包（商城授權或沒寫授權）。
+
+**結論**：可用的現成日式模型很少，**建築（町屋、茅草屋、神社、寺、五重塔、城門、木橋、石垣、水井、竹籬）一律用我們自己的 Blender 腳本做**，表面用 CC0 貼圖；植物與武器用上表的 CC0／CC-BY 模型轉檔（`tools/blender/convert.py`）。CC-BY 的要列進製作名單。
+
+### 7.2 分工
+
+| 階段 | 誰 | 分支 | 內容 |
+|---|---|---|---|
+| A 地圖（先） | 建模師 session | `art/modeler` | 古代日本村落／神社／山道的場景：建築道具庫（Blender）、CC0 貼圖、櫻花竹林松樹、每張地圖一個主題（村、神社、竹林山道…）、夜晚燈光 |
+| B 敵人（地圖 A1 併進 main 後開） | 新 session | `art/enemies` | 九種人類敵人與頭目的 Q 版古代日本服裝（陣笠、兜、袈裟、烏帽子、忍裝束）＋武器；每隻 ≤ 700 三角形 |
+| C 玩家妖怪 | 建模師（A 做完） | `art/modeler` | 三隻妖怪的配件與和風細節 |
+
+### 7.3 地圖翻新的限制（在第 3 節之外）
+
+- **p1 手機 draw call 目前 79／80，幾乎沒有空間**：建築與道具一律按區塊合併或實例化，同一種道具共用一個網格；新增著色器程式數 0（共用 `worldMaterial`）。超過就先砍數量，不准放寬預算。
+- 建築會擋鏡頭與走路：要有碰撞的照現有石燈籠的做法加碰撞；**建築不要放在戰鬥區中央**（敵人會卡住、玩家看不到），放地圖外圈與邊界當背景與牆；戰鬥區只放矮的道具。
+- 地圖的玩法數字（大小、台地、水池、要素位置）不改；只換外觀。
