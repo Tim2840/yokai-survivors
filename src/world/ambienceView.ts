@@ -69,7 +69,11 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
   const half = map.def.size.w / 2;
 
   // ── 天空球：頂點色漸層（地平線 → 中段 → 頭頂）；不吃霧、不寫深度，永遠畫在最後面 ──
-  const sky = track(new THREE.SphereGeometry(SKY_RADIUS, 28, 18));
+  const az = a.sky.moon.azimuth * DEG;
+  const el = a.sky.moon.elevation * DEG;
+  const moonDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+  // 分段要夠密：雲帶與月暈是烘在頂點色裡的（A7）
+  const sky = track(new THREE.SphereGeometry(SKY_RADIUS, 64, 36));
   {
     const p = sky.attributes.position;
     const colors = new Float32Array(p.count * 3);
@@ -77,11 +81,30 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
     const cM = colorOf(a.sky.mid);
     const cT = colorOf(a.sky.top);
     const c = new THREE.Color();
+    const cloudTint = colorOf(a.sky.clouds.tint);
+    const ringTint = colorOf(a.sky.moonRing.tint);
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i) / SKY_RADIUS; // -1..1
       if (y <= 0.0) c.copy(cH);
       else if (y < 0.28) c.copy(cH).lerp(cM, Math.pow(y / 0.28, 0.7));
       else c.copy(cM).lerp(cT, Math.min(1, (y - 0.28) / 0.55));
+      const dx = p.getX(i) / SKY_RADIUS;
+      const dz = p.getZ(i) / SKY_RADIUS;
+      // 雲帶：把天空當一片雲層平面投影（越靠地平線越擠），橫向拉長成帶狀；只在地平線上方一段高度內
+      if (a.sky.clouds.strength > 0 && y > 0.03) {
+        const k = 1.5 / (y + 0.18);
+        const n = fbm(dx * k * 0.7 + 5, dz * k * 2.2 - 3, seed ^ 0x51, 4);
+        const dens = Math.min(1, Math.max(0, (n - 0.4) / 0.25));
+        const fade = Math.min(1, (y - 0.03) / 0.1) * Math.min(1, Math.max(0, (0.7 - y) / 0.3));
+        c.lerp(cloudTint, dens * fade * a.sky.clouds.strength);
+      }
+      // 月暈：月亮周圍的淡光＋一圈暈環
+      if (a.sky.moonRing.strength > 0) {
+        const ang = Math.acos(Math.min(1, Math.max(-1, dx * moonDir.x + (y) * moonDir.y + dz * moonDir.z))) / DEG;
+        const R = a.sky.moonRing.radius;
+        const glow = Math.exp(-Math.pow(ang / (R * 0.55), 2)) * 0.55 + Math.exp(-Math.pow((ang - R) / (R * 0.16), 2)) * 0.45;
+        c.lerp(ringTint, Math.min(1, glow * a.sky.moonRing.strength));
+      }
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
       colors[i * 3 + 2] = c.b;
@@ -95,9 +118,6 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
   group.add(skyMesh);
 
   // ── 月亮：圓盤＋光暈（加色混合的貼片）；位置由方位角與仰角決定，和月光（Renderer）同一個方位 ──
-  const az = a.sky.moon.azimuth * DEG;
-  const el = a.sky.moon.elevation * DEG;
-  const moonDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
   const moonGeo = track(new THREE.CircleGeometry(a.sky.moon.size, 40));
   const moonMat = trackM(new THREE.MeshBasicMaterial({ color: a.sky.moon.color, fog: false, depthWrite: false }));
   const moon = new THREE.Mesh(moonGeo, moonMat);

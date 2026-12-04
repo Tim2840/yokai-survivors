@@ -150,6 +150,9 @@ export function themeForStage(stageIndex: number): MapTheme {
  * 戰鬥區的矮小道具（docs/37 第 7 節 A5；主題可以改數量）：沒有碰撞、不影響玩法。
  * 數量的估算：手機直式跟隨鏡頭一個畫面約 14×24 公尺 ≈ 戰鬥區的 1/40，大一點的道具約 60 個 → 每個畫面平均 1.5 個，加上石子堆與落葉約 3 個。
  */
+/** 接地陰影（A7）：烘進地形頂點色的暗圈。強度 = 變暗的比例；核心 = 全暗的半徑倍率；漸淡 = 往外多少公尺淡掉；偏移 = 往背光側偏的半徑倍率 */
+export const CONTACT_SHADOW = { strength: 0.5, smallK: 0.7, core: 0.8, fade: 0.8, offset: 0.35, minR: 0.35, lanternR: 0.5 } as const;
+
 export const GROUND_PROPS = {
   counts: { jizo: 16, hokora_s: 10, michishirube: 14, takegaki_s: 18, koishi: 45, ochiba: 45 } as Record<string, number>,
   /** 放大倍率（A5 第一次截圖：原尺寸在跟隨鏡頭下只有幾個像素） */
