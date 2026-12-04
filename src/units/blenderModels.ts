@@ -42,6 +42,12 @@ import toriiWUrl from '../assets/models/village/torii_w.glb?inline';
 import haidenUrl from '../assets/models/village/haiden.glb?inline';
 import shinbokuUrl from '../assets/models/village/shinboku.glb?inline';
 import bambooLoUrl from '../assets/models/village/bamboo_lo.glb?inline';
+import jizoUrl from '../assets/models/village/jizo.glb?inline';
+import hokoraSUrl from '../assets/models/village/hokora_s.glb?inline';
+import michishirubeUrl from '../assets/models/village/michishirube.glb?inline';
+import takegakiSUrl from '../assets/models/village/takegaki_s.glb?inline';
+import koishiUrl from '../assets/models/village/koishi.glb?inline';
+import ochibaUrl from '../assets/models/village/ochiba.glb?inline';
 import { LAYER_MEAN } from '../art/worldMaterial';
 import monkAtlasUrl from '../assets/textures/chochin-atlas.png?inline';
 import monkGlowUrl from '../assets/textures/chochin-glow.png?inline';
@@ -339,4 +345,10 @@ const VILLAGE_URLS: Record<string, string> = {
   haiden: haidenUrl,
   shinboku: shinbokuUrl,
   bamboo_lo: bambooLoUrl,
+  jizo: jizoUrl,
+  hokora_s: hokoraSUrl,
+  michishirube: michishirubeUrl,
+  takegaki_s: takegakiSUrl,
+  koishi: koishiUrl,
+  ochiba: ochibaUrl,
 };

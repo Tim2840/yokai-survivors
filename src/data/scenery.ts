@@ -71,7 +71,7 @@ export const FIELDS = {
   /** 稻田的水面：發光頂點的強度（不加光源、不加 draw call；夜空映在水上的感覺） */
   waterGlow: 0.16,
   /** 秧苗：每格幾排、排的寬與高 */
-  rice: { rows: 4, gap: 0.5, width: 0.07, height: 0.3, color: '#6fa04e' },
+  rice: { rows: 3, gap: 0.5, width: 0.07, height: 0.3, color: '#6fa04e' },
   /** 台地坡道上的兩條車轍（離中線 offset × 坡道寬、寬 width 公尺） */
   rut: { offset: 0.2, width: 0.55 },
   ridge: { width: 0.32, height: 0.14, color: '#5f7a4a' },
@@ -93,6 +93,8 @@ export interface MapTheme {
   shrinePerCluster: boolean;
   /** 神社主題：地圖外一側一座神社（參道上一排鳥居、兩側石燈籠、拜殿、神木） */
   shrineComplex?: { torii: number; spacing: number; lanternEvery: number; from: number };
+  /** 戰鬥區小道具的數量（蓋掉 GROUND_PROPS.counts） */
+  groundProps?: Record<string, number>;
   fields: number;
   mountainColor: string;
 }
@@ -112,6 +114,7 @@ export const MAP_THEMES: Record<string, MapTheme> = {
       walls: 14,
       clusterTrees: 7,
     },
+    groundProps: { takegaki_s: 24, jizo: 8, hokora_s: 5, ochiba: 50 },
     shrinePerCluster: true,
     fields: 1,
     mountainColor: '#1e3a30',
@@ -132,6 +135,7 @@ MAP_THEMES.shrine = {
   },
   shrinePerCluster: false,
   shrineComplex: { torii: 5, spacing: 4.5, lanternEvery: 2, from: 4 },
+  groundProps: { jizo: 20, hokora_s: 12, michishirube: 10, takegaki_s: 6 },
   fields: 2,
   mountainColor: '#21402f',
 };
@@ -141,3 +145,18 @@ const THEME_ORDER = ['village', 'bambooPath', 'shrine'];
 export function themeForStage(stageIndex: number): MapTheme {
   return MAP_THEMES[THEME_ORDER[((stageIndex % THEME_ORDER.length) + THEME_ORDER.length) % THEME_ORDER.length]];
 }
+
+/**
+ * 戰鬥區的矮小道具（docs/37 第 7 節 A5；主題可以改數量）：沒有碰撞、不影響玩法。
+ * 數量的估算：手機直式跟隨鏡頭一個畫面約 14×24 公尺 ≈ 戰鬥區的 1/40，大一點的道具約 60 個 → 每個畫面平均 1.5 個，加上石子堆與落葉約 3 個。
+ */
+export const GROUND_PROPS = {
+  counts: { jizo: 16, hokora_s: 10, michishirube: 14, takegaki_s: 18, koishi: 45, ochiba: 45 } as Record<string, number>,
+  /** 放大倍率（A5 第一次截圖：原尺寸在跟隨鏡頭下只有幾個像素） */
+  scale: { jizo: 1.45, hokora_s: 1.4, michishirube: 1.4, takegaki_s: 1.25, koishi: 1.6, ochiba: 1.6 } as Record<string, number>,
+  /** 會彼此保持距離的（其餘的石子、落葉可以靠在一起） */
+  big: ['jizo', 'hokora_s', 'michishirube', 'takegaki_s'] as readonly string[],
+  spacing: 6,
+  /** 出生點附近留空（開局第一個畫面乾淨） */
+  awayFromStart: 6,
+} as const;

@@ -48,7 +48,8 @@ export const AMBIENCE: Record<string, AmbienceDef> = {
     hemi: { sky: '#6a86c8', ground: '#33523f', intensity: 0.55 },
     groundDetail: { tile: 5, strength: 0.55 },
     tufts: { count: 4300, height: [0.28, 0.5], colors: ['#78ad68', '#9bc474', '#5f9a64', '#b0c97a'] },
-    flowers: { clusters: 36, perCluster: 14, colors: ['#f6f1e6', '#f6a6bf', '#ffe08a', '#c9b4ff'] },
+    // A5（docs/37 第 7 節）：跟隨鏡頭那一圈要有小花叢 → 叢數 36 → 70（實例化，同一次 draw call）
+    flowers: { clusters: 70, perCluster: 14, colors: ['#f6f1e6', '#f6a6bf', '#ffe08a', '#c9b4ff'] },
     bushes: { count: 90, colors: ['#68a86c', '#7ab872', '#5a9a78', '#d08a4a'] },
     trees: { count: 90, canopy: ['#46805c', '#58935f', '#3a7066'], autumn: 0.28, autumnColors: ['#c9503a', '#e0793a', '#d9a23a'], trunk: '#5a4636' },
     motes: { count: 110, color: '#d6f08a', size: 0.36, height: [0.6, 3.2], range: 26 },

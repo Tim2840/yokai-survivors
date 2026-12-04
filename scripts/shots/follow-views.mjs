@@ -17,7 +17,13 @@ const spots = await page.evaluate(() => {
   const m = window.__game.map;
   const p = (m.plateaus ?? [])[0];
   const out = [['spawn', 0, 0, 0]];
-  if (p) out.push(['ramp', p.x + Math.cos(p.rampDir) * (p.r + p.height * 1.6 + 4), p.z + Math.sin(p.rampDir) * (p.r + p.height * 1.6 + 4), Math.atan2(Math.cos(p.rampDir), Math.sin(p.rampDir)) * 180 / Math.PI]);
+  // 坡道：站在坡道的下半段、面向台地（鏡頭的 yaw：鏡頭在玩家的 (sin yaw, cos yaw) 方向，往反方向看 → 要看向台地中心，yaw 取「從台地往外」的方向）
+  if (p) {
+    const d = p.r + p.height * 1.6 * 0.6;
+    const ox = Math.cos(p.rampDir);
+    const oz = Math.sin(p.rampDir);
+    out.push(['ramp', p.x + ox * d, p.z + oz * d, Math.atan2(ox, oz) * 180 / Math.PI]);
+  }
   out.push(['edge', 10, 54, 180]);
   return out;
 });
