@@ -73,7 +73,17 @@ export function currentLook(): LookDef {
  * 地面的層次（2026-11-10 使用者：「不夠立體，太平了」）：
  * bigPatch = 大片明暗色塊的幅度（亮處偏暖、暗處偏冷）；cavity = 比周圍低多少公尺就暗多少（每公尺）、上限 cavityMax、看周圍幾格（cavityRadius）。
  */
-export const GROUND_LAYERS = { bigPatch: 0.26, cavity: 0.22, cavityMax: 0.3, cavityRadius: 2 };
+export const GROUND_LAYERS = {
+  bigPatch: 0.26,
+  cavity: 0.22,
+  cavityMax: 0.3,
+  cavityRadius: 2,
+  /** A5：中尺度的草色深淺（幅度、頻率：0.17 ≈ 6 公尺一塊）；岩石周圍一圈苔 */
+  midPatch: 0.4,
+  midScale: 0.17,
+  mossRing: 1.6,
+  mossColor: '#2f4a2c',
+};
 
 /**
  * 場景貼圖（docs/37 第一批，src/art/worldMaterial.ts）：每一層細節貼圖鋪多大（公尺；貼圖是 512 像素）。
@@ -82,7 +92,7 @@ export const GROUND_LAYERS = { bigPatch: 0.26, cavity: 0.22, cavityMax: 0.3, cav
  */
 export const WORLD_TEX = {
   tile: { grass: 3.2, dirt: 4, stone: 2.6, rock: 2.5 },
-  dirtPatch: { scale: 0.09, from: 0.6, to: 0.78, max: 0.7 },
+  dirtPatch: { scale: 0.09, from: 0.6, to: 0.78, max: 0.7, wornScale: 0.45, wornFrom: 0.72, wornMax: 0.55 },
   waterBed: 0.85,
   chunk: 30,
   /** 發光頂點（窗戶、吊燈籠）的亮度倍率：要超過光暈門檻 1.9 */

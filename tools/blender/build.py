@@ -1292,10 +1292,83 @@ def build_bamboo_lo():
     return finish_prop(b, g, '竹叢（便宜版）', 'bamboo_lo', 160)
 
 
+# ── 戰鬥區的矮小道具（docs/37 第 7 節 A5：跟隨鏡頭那一圈要有東西看）：都很矮（≤ 0.9 公尺）、三角形很少、沒有碰撞 ──
+def build_jizo():
+    """地藏（0.75 公尺）：圓圓的石身＋光頭、紅色的前掛、石台座"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    st = lay('#9c978a', ROCKL)
+    b.box('daiza', (0.42, 0.36, 0.16), (0, 0, 0.08), lay('#86817a', ROCKL))
+    b.sphere('karada', 0.17, (0, 0, 0.33), st, scale=(1, 0.85, 1.2), seg=8, rings=5)
+    b.sphere('atama', 0.12, (0, 0, 0.6), st, seg=8, rings=5)
+    b.cone('maekake', 0.17, 0.07, 0.2, (0, -0.03, 0.43), lay('#d8402a'), seg=6, caps=False)
+    return finish_prop(b, g, '地藏', 'jizo', 220)
+
+
+def build_hokora_s():
+    """路邊的小祠（0.85 公尺）：石台上的木箱、切妻小屋頂"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    b.box('ishidai', (0.5, 0.45, 0.3), (0, 0, 0.15), lay('#8d877a', STONEL))
+    b.box('hako', (0.36, 0.3, 0.3), (0, 0, 0.45), lay('#8a6440', WOODL2))
+    b.box('tobira', (0.2, 0.02, 0.2), (0, -0.155, 0.44), lay('#3a2a24', WOODL2))
+    gable_roof(b, 0.36, 0.3, 0.6, 0.78, lay('#4a4e5a', ROCKL), over=0.08, thick=0.05, rows=0)
+    return finish_prop(b, g, '小祠', 'hokora_s', 200)
+
+
+def build_michishirube():
+    """道標石（0.7 公尺）：長方形的石柱、頂端圓、台石"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    b.box('dai', (0.36, 0.36, 0.12), (0, 0, 0.06), lay('#86817a', ROCKL))
+    b.box('hashira', (0.18, 0.16, 0.56), (0, 0, 0.38), lay('#a29d90', ROCKL), bevel=0.02)
+    return finish_prop(b, g, '道標石', 'michishirube', 120)
+
+
+def build_takegaki_s():
+    """竹籬的片段（1.4 公尺寬、0.6 高）"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    bam = lay('#c2ad72', WOODL2)
+    for x in (-0.65, 0.65):
+        b.cone('kui', 0.04, 0.04, 0.62, (x, 0, 0.31), lay('#7a5234', WOODL2), seg=5)
+    for z in (0.2, 0.48):
+        rod(b, 'yoko', (-0.7, 0.04, z), (0.7, 0.04, z), 0.02, 0.02, bam, None, seg=4)
+    for k in range(5):
+        x = -0.5 + k * 0.25
+        rod(b, 'tate', (x, 0.07, 0.02), (x, 0.07, 0.56), 0.017, 0.015, bam, None, seg=4)
+    return finish_prop(b, g, '竹籬（片段）', 'takegaki_s', 220)
+
+
+def build_koishi():
+    """石子堆：四顆小石頭（倒角方塊）"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    for (x, y, sx, sy, sz, r) in ((0, 0, 0.22, 0.18, 0.12, 0.3), (0.2, 0.1, 0.14, 0.12, 0.09, 1.1), (-0.17, 0.12, 0.12, 0.1, 0.08, 2.0), (0.06, -0.18, 0.1, 0.09, 0.07, 0.7)):
+        b.box('ishi', (sx, sy, sz), (x, y, sz / 2), lay('#8b8a86', ROCKL), rot=(0, 0, r))
+    b.box('kokeban', (0.5, 0.45, 0.012), (0, 0, 0.006), lay('#3f5a32'))  # 石子下面一小片苔
+    return finish_prop(b, g, '石子堆', 'koishi', 120)
+
+
+def build_ochiba():
+    """落葉：五片小葉子散在地上（橘、咖啡、黃），貼地"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    import random
+    rnd = random.Random(3)
+    cols = ['#c8642e', '#9a5a2e', '#d9a13a']
+    for k in range(5):
+        a = rnd.uniform(0, math.pi * 2)
+        r = rnd.uniform(0, 0.5)
+        b.box('ha', (0.11, 0.07, 0.012), (math.cos(a) * r, math.sin(a) * r, 0.006 + k * 0.001), lay(cols[k % 3]), rot=(0, 0, rnd.uniform(0, 3.1)))
+    b.box('tsuchi', (1.2, 1.1, 0.01), (0, 0, 0.005), lay('#4a4a30', DIRT))  # 葉子底下一小片土色（每片葉子都碰得到，稽核：不懸空）
+    return finish_prop(b, g, '落葉', 'ochiba', 140)
+
+
 def build_village():
     import os
     os.makedirs(OUT + '/village', exist_ok=True)
-    return [build_minka(), build_machiya(), build_kura(), build_hokora(), build_ishigaki(), build_well(), build_tawara(), build_sakura(), build_pine(), build_bamboo(), build_iwa(0), build_iwa(1), build_iwa(2), build_torii_w(), build_haiden(), build_shinboku(), build_bamboo_lo()]
+    return [build_minka(), build_machiya(), build_kura(), build_hokora(), build_ishigaki(), build_well(), build_tawara(), build_sakura(), build_pine(), build_bamboo(), build_iwa(0), build_iwa(1), build_iwa(2), build_torii_w(), build_haiden(), build_shinboku(), build_bamboo_lo(), build_jizo(), build_hokora_s(), build_michishirube(), build_takegaki_s(), build_koishi(), build_ochiba()]
 
 
 if __name__ == '__main__':
