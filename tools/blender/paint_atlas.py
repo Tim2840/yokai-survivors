@@ -178,18 +178,33 @@ def paint_robe():
             ring = (np.abs((r % (cw / 8)) - cw / 16) < 1.2) & (r < cw / 2) & above
             sea = np.where(ring, np.minimum(sea, 0.84), sea)
     a = base * weave * folds * sea
+    # 下襬的第二條細滾邊（以前是立體的 hem2 圓環，280 三角形；docs/37 7.9 改畫在這裡）：v ≈ 0.86 一道暗線
+    a = a * (1 - 0.35 * np.exp(-((y / h - 0.86) / 0.008) ** 2))
     return to_img(a / a.mean() * 0.86)
 
 
 def paint_straw():
+    """斗笠的編織（第二版，docs/37 7.9：凹凸感＋兩圈編線）：
+    一條一條斜編的草（每條中間亮、兩邊暗：像有厚度的凸起，光從上面來 → 上緣多一道亮線、下緣一道暗溝）、
+    兩個方向交錯成格；v = 0.39、0.79 兩圈深色的編線＋下面一道亮邊（以前是兩個立體的圓環，448 三角形，改畫在這裡）。"""
     w, h = 256, 256
     y, x = np.mgrid[0:h, 0:w].astype(np.float64)
-    # 斜紋編織：兩個方向的條紋交錯
-    s1 = np.sin((x + y) * 2 * math.pi / 16)
-    s2 = np.sin((x - y) * 2 * math.pi / 16)
+    P = 16
+    u1 = ((x + y) % P) / P
+    u2 = ((x - y) % P) / P
     check = np.sign(np.sin(x * 2 * math.pi / 32)) * np.sign(np.sin(y * 2 * math.pi / 32))
-    a = 0.86 + 0.1 * np.where(check > 0, s1, s2) - 0.04 * noise(w, h, 4)
-    return to_img(a)
+    u = np.where(check > 0, u1, u2)
+    ridge = np.sin(u * math.pi)                      # 一條草的斷面：中間高
+    edge_hi = np.exp(-((u - 0.18) / 0.07) ** 2)      # 上緣的亮線
+    groove = np.exp(-(np.minimum(u, 1 - u) / 0.06) ** 2)  # 草與草之間的暗溝
+    a = 0.78 + 0.14 * ridge + 0.08 * edge_hi - 0.16 * groove - 0.04 * noise(w, h, 4)
+    # 格子交界（換方向的地方）再暗一點：編織的高低差
+    cell = np.minimum(np.abs(((x % 32) / 32) - 0.5), np.abs(((y % 32) / 32) - 0.5))
+    a -= 0.06 * np.exp(-((0.5 - cell) / 0.04) ** 2)
+    for v0 in (0.39, 0.79):
+        d = y / h - v0
+        a = a * (1 - 0.38 * np.exp(-(d / 0.012) ** 2)) + 0.1 * np.exp(-((d - 0.03) / 0.012) ** 2)
+    return to_img(np.clip(a, 0, 1))
 
 
 def paint_wood():

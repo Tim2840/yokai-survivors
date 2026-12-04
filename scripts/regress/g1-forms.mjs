@@ -87,6 +87,8 @@ export async function run(browser) {
         }
         const r = await page.evaluate(() => window.__game.run);
         expect(r.level >= 10 && r.form === 1, `到不了 10 級或沒有化身：${r.level}／${r.form}`);
+        // 凍住真實時間的迴圈：截圖時畫面還在跑會撿魂火、又升一級，升級選卡蓋住「能力」鈕（慢的機器必紅，2026-12-05）
+        await page.evaluate(() => window.__game.freeze(true));
         await page.evaluate(() => { window.__game.advance(0.05); window.__game.render(); });
         const note = await page.locator('#wave-note').innerText();
         expect(/化身/.test(note) && /提燈法師/.test(note), `畫面沒有化身的提示：「${note}」`);
@@ -99,6 +101,7 @@ export async function run(browser) {
           await page.evaluate(() => { window.__game.render(); });
         }
         await press(ctx, '#btn-abilities');
+        await page.evaluate(() => window.__game.freeze(false));
         await page.waitForFunction(() => window.__game.screens.includes('pause'), null, { timeout: 8000 }).catch(async () => {
           throw new Error(`按了「能力」沒有開暫停頁：${JSON.stringify(await page.evaluate(() => ({ screens: window.__game.screens, state: window.__game.state })))}`);
         });
