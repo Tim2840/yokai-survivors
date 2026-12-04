@@ -1,6 +1,6 @@
 // j1：頭目各自的技能（D95，docs/34）。三種畫面：召喚退魔僧 → 血條上寫名字 → 封魔陣預告（地上紅圈）→ 站著不動被打到、扣血
 // → 再一次，用真實輸入（鍵盤／搖桿）走出紅圈 → 不扣血 → 半血變招（血條變色）→ 過關、下一關 → 頭目是獵河武士。卡住偵測。
-import { openPage, startRun, press, step, expect, shot, reportErrors, waitState, VIEWPORTS } from './lib.mjs';
+import { hudTopOk, openPage, startRun, press, step, expect, shot, reportErrors, waitState, VIEWPORTS } from './lib.mjs';
 
 export const meta = { id: 'j1', desc: '頭目技能：召喚→名字→封魔陣站著被打、走出紅圈躲掉→半血變招→第 2 關是獵河武士（三種畫面）', max: 420, stall: 44 };
 
@@ -27,6 +27,11 @@ export async function run(browser) {
       await step(`${vp.name} 召喚退魔僧 → 血條寫「退魔僧」`, async () => {
         await summon(page);
         await nameIs(page, '退魔僧');
+        // 頭目出場時，弓手的兩行提示同時在頂端：提示不能蓋住頭目血條（2026-12-04 建模師在截圖裡發現）
+        await page.evaluate(() => { const g = window.__game; g.spawn('yumi', 1); g.advance(0.1); g.render(); });
+        await page.waitForFunction(() => document.querySelector('#wave-note')?.textContent?.includes('弓手'), null, { timeout: 15000 });
+        await page.evaluate(() => window.__game.render());
+        await hudTopOk(ctx, '・頭目＋弓手提示');
       });
       await step(`${vp.name} 封魔陣：站著不動 → 預告紅圈出現、頭目站定 → 被打到扣血`, async () => {
         const r = await page.evaluate(() => {

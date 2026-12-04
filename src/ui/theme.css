@@ -163,12 +163,12 @@ html, body { -webkit-tap-highlight-color: transparent; margin: 0; height: 100%; 
 /* 提示浮在頂端列下方、不佔中間欄的寬度（長提示不會把血條與右上的鈕擠壞） */
 .hud-wave em { white-space: pre-line; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(92vw, 520px); font-style: normal; font-size: calc(13px * var(--ts, 1)); min-height: 1.2em; color: var(--text); text-shadow: var(--hud-shadow); }
 .hud-wave em.alarm { color: #ff8a7a; font-weight: 700; }
-.hud-boss { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 58px + var(--diff-shift, 0px)); left: 50%; transform: translateX(-50%); width: min(60vw, 360px); display: flex; flex-direction: column; align-items: center; gap: 2px; text-shadow: var(--hud-shadow); }
+.hud-boss { position: absolute; top: max(calc(max(10px, env(safe-area-inset-top)) + 58px + var(--diff-shift, 0px)), var(--note-bottom, 0px)); left: 50%; transform: translateX(-50%); width: min(60vw, 360px); display: flex; flex-direction: column; align-items: center; gap: 2px; text-shadow: var(--hud-shadow); }
 .hud-boss span { font-size: calc(14px * var(--ts, 1)); font-weight: 700; }
 .hud-boss .bar { width: 100%; height: 12px; background: rgba(0,0,0,0.5); border-radius: 999px; overflow: hidden; border: 2px solid rgba(255,255,255,0.3); }
 .hud-boss .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(#ff9a7a, #c23b2b); }
 .hud-boss.phase2 .bar i { background: linear-gradient(#ffd27a, #e0442b); } .hud-boss.phase2 .bar { border-color: rgba(255,120,90,0.8); }
-.hud-element { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 126px + var(--diff-shift, 0px)); left: 50%; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; min-width: 200px; max-width: min(92vw, 360px); padding: 6px 14px 8px; border-radius: 12px; background: rgba(20,30,50,0.72); border: 2px solid #e8e6e0; text-shadow: var(--hud-shadow); text-align: center; }
+.hud-element { position: absolute; top: max(calc(max(10px, env(safe-area-inset-top)) + 126px + var(--diff-shift, 0px)), var(--note-bottom, 0px)); left: 50%; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; min-width: 200px; max-width: min(92vw, 360px); padding: 6px 14px 8px; border-radius: 12px; background: rgba(20,30,50,0.72); border: 2px solid #e8e6e0; text-shadow: var(--hud-shadow); text-align: center; }
 .hud-element[data-rarity='rare'] { border-color: #5ec4e8; }
 .hud-element[data-rarity='epic'] { border-color: #a678e0; }
 .hud-element[data-rarity='legend'] { border-color: #ffb347; }
@@ -178,7 +178,7 @@ html, body { -webkit-tap-highlight-color: transparent; margin: 0; height: 100%; 
 .hud-element .bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.18); overflow: hidden; }
 .hud-element .bar i { display: block; height: 100%; width: 0; background: var(--accent, #ffb35c); }
 .hud-synergy { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 170px); left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: 999px; background: rgba(255,179,92,0.9); color: #2a1a08; font-weight: 700; font-size: calc(14px * var(--ts, 1)); max-width: 92vw; text-align: center; }
-.hud-portal { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 86px + var(--diff-shift, 0px)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(20,30,50,0.6); text-shadow: var(--hud-shadow); }
+.hud-portal { position: absolute; top: max(calc(max(10px, env(safe-area-inset-top)) + 86px + var(--diff-shift, 0px)), var(--note-bottom, 0px)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(20,30,50,0.6); text-shadow: var(--hud-shadow); }
 .hud-portal b { display: inline-block; font-size: calc(22px * var(--ts, 1)); color: #9fe8ff; line-height: 1; }
 .hud-portal span { font-size: calc(14px * var(--ts, 1)); }
 .jump { display: none; position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(34px, env(safe-area-inset-bottom)) + 12px); width: clamp(76px, 20vmin, 104px); aspect-ratio: 1; border-radius: 50%; border: 3px solid rgba(255,255,255,0.4); background: rgba(255,179,92,0.28); color: var(--text); font-size: calc(24px * var(--ts, 1)); font-weight: 700; font-family: inherit; touch-action: none; }
