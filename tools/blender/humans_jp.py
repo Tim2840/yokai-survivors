@@ -31,6 +31,12 @@ ENEMY_ATLAS = {
     'kasa': (256, 128, 128, 128),     # 陣笠（真實顏色）：黑漆、放射狀的骨、正面金色三巴紋、金色帽緣
     'shield': (384, 128, 64, 128),    # 手盾（真實顏色）：三片直向木板、木紋、朱色三巴紋
     'sode': (448, 128, 64, 64),       # 袖（肩甲，真實顏色）：橫向甲片＋編繩
+    'eyeL_plain': (224, 0, 64, 80),   # 村人的眼睛：沒有粗眉、眉毛細而上揚（緊張、憤怒的老百姓）
+    'eyeR_plain': (288, 0, 64, 80),
+    'mouth_shout': (160, 32, 64, 32), # 張開喊叫的小嘴
+    'tenugui': (448, 192, 64, 64),    # 村人的手拭い（真實顏色）：淺藍底、白色豆絞り
+    'yumi_body': (0, 256, 256, 128),  # 弓手的直垂＋袴（真實顏色）：橄欖綠、背後白色的襷（X 字）、深褐腰帶、袴的褶
+    'nora': (256, 256, 256, 128),     # 村人的野良着（真實顏色）：土褐、細直條紋、深色腰帶、正面深藍前掛け
 }
 # 敵人頭的頂點色（和 build.py 的 V_SKIN 同一個色號：貼片的底色要和頭一樣，邊緣才看不出來）
 SKIN = '#f8dcbc'
@@ -185,12 +191,89 @@ def paint_sode():
     return pa.down(im, w, h)
 
 
+def paint_mouth_shout():
+    w, h = 192, 96
+    im = pa.canvas(w, h, SKIN)
+    d = ImageDraw.Draw(im)
+    pa.ellipse(d, w / 2, h * 0.55, w * 0.16, h * 0.3, fill=hexrgb('#6e1c2c'), outline=hexrgb('#4a1420'), width=3 * SS)
+    pa.ellipse(d, w / 2, h * 0.68, w * 0.09, h * 0.12, fill=hexrgb('#ff7f8e'))
+    return pa.down(im, w, h)
+
+
+def paint_eye_plain(outer_left):
+    """村人：同一套眼睛的畫法、深褐虹彩，眉毛細而上揚（緊張、生氣的老百姓，不是兵的粗眉）"""
+    st = {'skin': SKIN, 'iris': [(0.0, '#160c08'), (0.7, '#2a1810'), (1.0, '#3e2618')], 'iglow': '#4a3020', 'lid': '#22140e', 'brow': False}
+    im = pa.paint_eye(outer_left, st)
+    d = ImageDraw.Draw(im)
+    w, h = im.size
+    o = -1 if outer_left else 1
+    # 細眉：內側高、外側低（八字眉＝緊張）
+    d.line([w * 0.5 - o * w * 0.32, h * 0.06, w * 0.5 + o * w * 0.36, h * 0.13], fill=hexrgb('#3a2418'), width=7)
+    return im
+
+
+def paint_tenugui():
+    """手拭い（豆絞り的反色：淺藍底、白點）"""
+    w, h = 64, 64
+    im = pa.canvas(w, h, '#78acec')
+    d = ImageDraw.Draw(im)
+    # 點要小而密（第一版 8×4 的大點，套在頭上像毒菇的傘）
+    for r in range(8):
+        for c in range(14):
+            x = (c + 0.5 + (0.5 if r % 2 else 0)) * w / 14
+            pa.ellipse(d, x % w, (r + 0.5) * h / 8, 1.1, 1.5, fill=(255, 255, 255, 255))
+    return pa.down(im, w, h)
+
+
+def paint_yumi_body():
+    """弓手（u 繞一圈 u = 0.75 正面、u = 0.25 背面；v 由上到下，配合 build_yumi 的 lathe）：
+    0～0.6 直垂（梅紫，胸前白色菊綴）、背後白色的襷（X 字）、0.6～0.66 深褐腰帶、0.66～1 袴（深一點的紫，直向的褶）。
+    第一版是橄欖綠：卡通著色加飽和之後變成草綠，頂視角和草地混在一起 → 梅紫（不和任何玩家妖怪、其他敵人的主色撞）"""
+    w, h = 256, 128
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#74508e') + (255,))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0.66 * H, W, H], fill=hexrgb('#4e3666'))
+    for i in range(16):
+        x = (i + 0.5) / 16 * W
+        d.line([x, 0.7 * H, x, H], fill=hexrgb('#38264a'), width=2 * SS)
+    d.rectangle([0, 0.6 * H, W, 0.66 * H], fill=hexrgb('#4a2e1c'))
+    white = hexrgb('#f6f2e6')
+    # 襷：背後（u = 0.25）一個 X，從兩肩到腰
+    for sgn in (-1, 1):
+        d.line([(0.25 + sgn * 0.13) * W, 0.02 * H, (0.25 - sgn * 0.1) * W, 0.6 * H], fill=white, width=7 * SS)
+    # 正面的兩條帶子（從肩膀下來）＋胸前的菊綴
+    for sgn in (-1, 1):
+        d.line([(0.75 + sgn * 0.14) * W, 0.02 * H, (0.75 + sgn * 0.17) * W, 0.36 * H], fill=white, width=6 * SS)
+        pa.ellipse(d, (0.75 + sgn * 0.05) * w, 0.3 * h, 2.5, 2.5, fill=white)
+    d.rectangle([0, 0, W, 0.06 * H], fill=hexrgb('#3a2850'))
+    return pa.down(im, w, h)
+
+
+def paint_nora():
+    """野良着（u = 0.75 正面）：土褐底＋細的深色直條紋（縞）、0.52～0.6 深色腰帶、正面 0.6～1 深藍前掛け（白色的邊）"""
+    w, h = 256, 128
+    W, H = w * SS, h * SS
+    im = Image.new('RGBA', (W, H), hexrgb('#8e6c50') + (255,))
+    d = ImageDraw.Draw(im)
+    for i in range(32):
+        x = (i + 0.5) / 32 * W
+        d.line([x, 0, x, H], fill=hexrgb('#74563e'), width=2 * SS)
+    d.rectangle([0, 0, W, 0.06 * H], fill=hexrgb('#f0e6d0'))  # 襟（白い半襟）
+    d.rectangle([0, 0.52 * H, W, 0.6 * H], fill=hexrgb('#3a2a22'))
+    d.rectangle([0.62 * W, 0.6 * H, 0.88 * W, H], fill=hexrgb('#2f4a86'))
+    d.rectangle([0.62 * W, 0.6 * H, 0.88 * W, 0.64 * H], fill=hexrgb('#e8e0cc'))
+    return pa.down(im, w, h)
+
+
 def paint(out_dir):
     pa.rng = np.random.default_rng(11)
     atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
     cells = [
         ('eyeL_stern', paint_eye(True)), ('eyeR_stern', paint_eye(False)), ('mouth_frown', paint_mouth_frown()),
         ('dou', paint_dou()), ('kasa', paint_kasa()), ('shield', paint_shield()), ('sode', paint_sode()),
+        ('eyeL_plain', paint_eye_plain(True)), ('eyeR_plain', paint_eye_plain(False)), ('mouth_shout', paint_mouth_shout()),
+        ('tenugui', paint_tenugui()), ('yumi_body', paint_yumi_body()), ('nora', paint_nora()),
     ]
     for key, img in cells:
         x, y, w, h = ENEMY_ATLAS[key]
@@ -305,6 +388,86 @@ def build_ashigaru():
     b.box('shield', (0.3, 0.04, 0.44), (-0.2, -0.3, 0.44), B.WHITE, None, rot=(0.08, 0, -0.45))
     tri_report(b)
     return B.finish_enemy(b, ASHIGARU_SPEC, '足輕', 'Ashigaru', 'ashigaru.glb')
+
+
+YUMI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'max_tris': 700}
+
+
+def build_yumi():
+    """弓手（D105）：梅紫的直垂＋袴、背後白色的襷、白鉢卷（後面兩條長飄帶）、頭頂的髷、背上的箙（白箭羽）、
+    左手一把比人高的和弓（黑漆、握把在下三分之一、白色握把）。頂視角的記號＝白鉢卷＋白箭羽；側面輪廓＝大弓。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    b.uv(cyl('yumi_body')).lathe('robe', [(0.27, 0.17), (0.25, 0.3), (0.24, 0.34), (0.265, 0.45), (0.24, 0.58), (0.12, 0.66)], (0, 0, 0), B.WHITE, None, seg=10, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.085), '#3a3029', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    # 手臂：左手往外伸、握著弓；右手在胸前（拉弦的手，戴弓懸＝褐色）
+    bow_x, bow_y, grip_z = -0.4, -0.1, 0.46
+    for sx in (-1, 1):
+        sh = (sx * 0.21, 0.0, 0.55)
+        hand = (bow_x + 0.03, bow_y, grip_z) if sx < 0 else (0.2, -0.2, 0.46)
+        rod(b, 'arm', sh, hand, 0.075, 0.06, '#6a4884', None, seg=6, caps=False)
+        b.sphere('hand', 0.065, hand, B.V_SKIN if sx < 0 else '#8a5a34', None, seg=4, rings=3)
+    body_base(b, '#2e2426')
+    face(b)
+    # 髷：頭頂往後一小段
+    rod(b, 'mage', (0, 0.04, B.HC_Z + B.HR * 0.95), (0, 0.17, B.HC_Z + B.HR * 1.0), 0.04, 0.035, '#2e2426', None, seg=5)
+    # 白鉢卷（壓在髮際線上）＋後面兩條長飄帶
+    b.torus('band', B.HR * 1.06, 0.035, (0, 0, B.HC_Z + B.HR * 0.36), '#fbf8f0', None, rot=(-0.12, 0, 0), seg=10, tube=3, scale=(B.HS[0], B.HS[1], 1))
+    for sx in (-1, 1):
+        rod(b, 'tail', (sx * 0.03, B.HR * 1.02, B.HC_Z + 0.1), (sx * 0.13, B.HR * 1.45, B.HC_Z - 0.16), 0.03, 0.022, '#fbf8f0', None, seg=4, caps=False)
+    # 箙（背上的箭筒，往右上斜）＋露出來的白箭羽
+    q0, q1 = (0.06, 0.25, 0.3), (0.2, 0.3, 0.82)
+    rod(b, 'quiver', q0, q1, 0.075, 0.07, '#5a3a22', None, seg=6)
+    b.sphere('fletch', 0.08, (0.22, 0.31, 0.9), '#fbf8f0', None, scale=(1.0, 0.8, 1.2), seg=5, rings=3)
+    # 和弓：握把在下三分之一（z = grip_z），上下兩端往身體這邊彎；一段一段的細桿（黑漆），握把那段白
+    lo, hi = 0.18, 1.62
+    pts = []
+    for k in range(7):
+        t = k / 6
+        z = lo + (hi - lo) * t
+        # 弓身的彎：握把那裡最外，兩端往內（x 往 +）——上端比下端長
+        u = (z - grip_z) / ((hi - grip_z) if z > grip_z else (grip_z - lo))
+        pts.append((bow_x + 0.14 * u * u, bow_y, z))
+    for k in range(6):
+        mid = (pts[k][2] + pts[k + 1][2]) / 2
+        col = '#f0e8d8' if abs(mid - grip_z) < 0.13 else '#2a2026'
+        rod(b, 'bow', pts[k], pts[k + 1], 0.022, 0.022, col, None, seg=4, caps=False)
+    rod(b, 'string', pts[0], pts[-1], 0.008, 0.008, '#e8e0d0', None, seg=3, caps=False)
+    tri_report(b)
+    return B.finish_enemy(b, YUMI_SPEC, '弓手', 'Yumi', 'yumi.glb')
+
+
+VILLAGER_SPEC = {'head': ['head'], 'hair': ['hood'], 'eyes': ['eye'], 'mouth': ['mouth'], 'max_tris': 600}
+
+
+def build_villager():
+    """村人（D105）：土褐的野良着（細條紋、深藍前掛け）、淺藍白點的手拭い頬被り（蓋住頭頂與兩頰、下巴打結）、右手一把鍬（木柄、鐵刃）。
+    頂視角的記號＝淺藍的頭；最多的敵人，面數比別人少（≤ 600）。"""
+    B.lib.reset()
+    B.use_head(0.86, 0.31, (1.02, 0.98, 0.96))
+    b = B.Builder(atlas_white=WHITE_UV)
+    b.uv(cyl('nora')).lathe('robe', [(0.26, 0.17), (0.25, 0.3), (0.265, 0.42), (0.24, 0.56), (0.12, 0.65)], (0, 0, 0), B.WHITE, None, seg=10, close_top=False, close_bottom=True)
+    for sx in (-1, 1):
+        b.sphere('foot', 0.085, (sx * 0.11, -0.03, 0.085), '#5a4030', None, scale=(1, 1.35, 1.1), seg=5, rings=3)
+    hoe_x, hoe_y = 0.3, -0.1
+    for sx in (-1, 1):
+        sh = (sx * 0.21, 0.0, 0.54)
+        hand = (hoe_x, hoe_y, 0.42) if sx > 0 else (-0.29, -0.05, 0.36)
+        rod(b, 'arm', sh, hand, 0.07, 0.06, '#86664a', None, seg=6, caps=False)
+        b.sphere('hand', 0.065, hand, B.V_SKIN, None, seg=4, rings=3)
+    b.sphere('head', B.HR, (0, 0, B.HC_Z), B.V_SKIN, None, scale=B.HS, seg=12, rings=7)
+    face(b, eye='plain', mouth='shout', mouth_h=0.04)
+    # 手拭い頬被り：像頭髮一樣貼著頭的一片布（邊緣在額頭、兩側包住耳朵到下巴）＋下巴底下的結
+    b.uv(cyl('tenugui'))
+    B.hair_shell(b, 'hood', B.hood_line, B.WHITE, seg=(12, 8), grow=1.1)
+    b.sphere('knot', 0.05, (0, -0.12, B.HC_Z - B.HR * 0.93), '#78acec', None, scale=(1.3, 0.8, 0.8), seg=5, rings=3)
+    # 鍬：右手握著立在身側，鐵刃在上端往前彎
+    rod(b, 'handle', (hoe_x, hoe_y, 0.17), (hoe_x, hoe_y, 1.12), 0.024, 0.022, '#8a6038', None, seg=4, caps=False)
+    b.box('hoe', (0.15, 0.24, 0.03), (hoe_x, hoe_y - 0.1, 1.06), '#c6ccd4', None, rot=(-1.0, 0, 0))
+    tri_report(b)
+    return B.finish_enemy(b, VILLAGER_SPEC, '村人', 'Villager', 'villager.glb')
 
 
 def rod(b, name, p1, p2, r1, r2, color, bone=None, seg=6, caps=True):
