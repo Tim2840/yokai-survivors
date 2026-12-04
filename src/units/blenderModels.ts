@@ -257,7 +257,7 @@ export async function loadBlenderEnemyGeometry(url: string, fireColor?: string):
 const ENEMY_BRIGHT = 1.15;
 const ENEMY_FIRE_BOOST = 2.0; // 3.2 會被色調壓縮成淡膚色、看不出是火（敵人轉檯圖抓到的）
 export const BLENDER_ENEMIES: Record<string, { url: string; fire?: string }> = {
-  villager: { url: villagerUrl, fire: palette.fire.torch },
+  villager: { url: villagerUrl }, // D105：村人改拿鍬（不再拿火把），沒有要調亮的火焰
   ashigaru: { url: ashigaruUrl },
   yumi: { url: yumiUrl },
   sohei: { url: soheiUrl },
