@@ -91,7 +91,7 @@
 
 **驗收**：`model:build`（稽核自我測試＋全部模型稽核通過）、轉檯圖 `turnaround-chochin-v5`、`turnaround-chochin-v5-f2`、改前改後同一鏡頭 `artcmp-before-*`／`artcmp-after-*`、參道 `sando-after-*`、p1。
 
-**回歸**：p1 ✓、e1 ✓、o1 ✓；**e3、e4、y1 ✗，但在 `main`（改動前）用同一台機器跑也是同樣失敗**（e4：「站在紅圈裡沒被打到 103.76 → 106.80」，數字完全一樣；e3、y1 也在 main 上失敗）→ 既有問題，不是這一批造成的，交主 session 查。
+**回歸**：p1 ✓、e1 ✓、o1 ✓；e3、e4、y1 在建模師的機器上失敗（main 上也一樣），**主 session 重跑三個都通過**——是建模師這台機器（記憶體或速度）造成的，不是既有 bug（主 session 審核，2026-11-27）。
 typecheck ✓、npm test 464 ✓、check:main ✓。
 
 **我自己看到的缺點（還沒處理）**
