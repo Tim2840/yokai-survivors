@@ -9,7 +9,7 @@ import type { TerrainMap } from './terrainMap';
 import { ambienceFor, type AmbienceDef } from '../data/ambience';
 import { groundDetailTexture, groundDetailGain } from '../art/groundTexture';
 import { GROUND_LAYERS, WORLD_TEX, currentLook } from '../data/look';
-import { SANDO, VILLAGE } from '../data/scenery';
+import { SANDO, VILLAGE, FIELDS } from '../data/scenery';
 import { worldMaterial, setSplat, setColor, ensureGlow, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -66,6 +66,54 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     const stone = 1 - Math.min(1, Math.max(0, (d - SANDO.halfWidth) / 0.25));
     const dirt = 1 - Math.min(1, Math.max(0, (d - SANDO.halfWidth) / SANDO.edge));
     return [stone, dirt];
+  };
+  // ── 戰鬥區內部的層次（docs/37 第 7 節 A2）：稻田、小徑；純外觀（地形種類、碰撞、要素位置都不變） ──
+  const F = FIELDS;
+  const fr = new Rng(seed ^ 0x9add);
+  const plateaus = map.def.plateaus ?? [];
+  const nearPlateau = (x: number, z: number, extra: number) => plateaus.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + o.height * 1.6 + 4 + extra);
+  const nearZone = (x: number, z: number, extra: number) => map.def.zones.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + extra);
+  const nearObstacle = (x: number, z: number, extra: number) => map.def.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + extra);
+  const nearSando = (x: number, z: number, extra: number) => Math.abs(x - sx0 - SANDO.from.x) < SANDO.halfWidth + 3 + extra && z < sz0 + SANDO.from.z + extra && z > sz0 + SANDO.to.z - extra;
+  /** 稻田：一塊平坦的長方形（不在台地、水池、障礙、參道、出生點附近），分成幾格，格與格之間是田埂 */
+  const paddies: { x: number; z: number; w: number; d: number; nx: number; nz: number }[] = [];
+  const halfMap = map.def.size.w / 2;
+  for (let t = 0; t < F.tries && paddies.length < F.count; t++) {
+    const w = fr.range(F.size[0], F.size[1]);
+    const d = fr.range(F.size[0] * 0.7, F.size[1] * 0.8);
+    const x = fr.range(-halfMap + 10 + w / 2, halfMap - 10 - w / 2);
+    const z = fr.range(-halfMap + 10 + d / 2, halfMap - 10 - d / 2);
+    const rad = Math.hypot(w, d) / 2;
+    if (Math.hypot(x - sx0, z - sz0) < F.awayFromStart + rad || nearPlateau(x, z, rad * 0.5) || nearZone(x, z, rad + 2) || nearObstacle(x, z, 0.5) || nearSando(x, z, rad)) continue;
+    // 障礙不能在田裡（碰撞的岩石插在田中間很怪）
+    if (map.def.obstacles.some((o) => Math.abs(o.x - x) < w / 2 + o.r && Math.abs(o.z - z) < d / 2 + o.r)) continue;
+    if (paddies.some((o) => Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.w, o.d) / 2 + 4)) continue;
+    // 夠平才行（四角與中心的高度差）
+    const hs = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => map.heightAt(x + (a * w) / 2, z + (b * d) / 2));
+    if (Math.max(...hs) - Math.min(...hs) > F.maxSlope) continue;
+    paddies.push({ x, z, w, d, nx: w > 9 ? 3 : 2, nz: 2 });
+  }
+  const inPaddy = (x: number, z: number) => paddies.some((p) => Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2);
+  /** 小徑：出生點到每座台地緩坡的坡腳、到每塊稻田（泥土色的一條線，邊緣有雜訊） */
+  const paths: [number, number, number, number][] = [];
+  for (const pl of plateaus) {
+    const reach = pl.r + pl.height * 1.6 + 3;
+    paths.push([sx0, sz0, pl.x + Math.cos(pl.rampDir) * reach, pl.z + Math.sin(pl.rampDir) * reach]);
+  }
+  for (const p of paddies) paths.push([sx0, sz0, p.x, p.z]);
+  const pathW = (x0: number, z0: number) => {
+    // 小徑彎彎曲曲：查詢點先用低頻雜訊推開（直線看起來像用尺畫的）
+    const x = x0 + (fbm(x0 * 0.06, z0 * 0.06, seed ^ 0x51, 2) - 0.5) * F.pathWander;
+    const z = z0 + (fbm(x0 * 0.06 + 40, z0 * 0.06 - 40, seed ^ 0x52, 2) - 0.5) * F.pathWander;
+    let best = 1e9;
+    for (const [ax, az, bx, bz] of paths) {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+    }
+    best += (fbm(x * 0.9, z * 0.9, seed ^ 0x4d, 2) - 0.5) * 0.7;
+    return 1 - Math.min(1, Math.max(0, (best - F.pathWidth / 2) / 0.6));
   };
   for (let j = 0; j < vr; j++) {
     for (let i = 0; i < vc; i++) {
@@ -133,13 +181,17 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
         }
         wd /= m;
         ws /= m;
-        wr = Math.max(wr / m, steep);
+        // 懸崖（台地的邊）：石垣（石板層三向投影＝一塊塊的石頭），不是光滑的岩石
+        wr = wr / m;
+        const cliff = steep;
         const P = WORLD_TEX.dirtPatch;
         const dpatch = fbm(x * P.scale + 7, z * P.scale - 3, seed ^ 0x77, 3);
         wd = Math.max(wd, Math.min(1, Math.max(0, (dpatch - P.from) / (P.to - P.from))) * P.max);
         const [sStone, sDirt] = sando(x, z);
-        ws = Math.max(ws, sStone);
-        wd = Math.max(wd, sDirt * 0.8) * (1 - sStone);
+        ws = Math.max(ws, sStone, cliff);
+        const paddy = inPaddy(x, z) ? 1 : 0;
+        const path = steep > 0.2 ? 0 : pathW(x, z) * F.pathDirt;
+        wd = Math.max(wd, sDirt * 0.8, paddy, path) * (1 - sStone) * (1 - cliff);
         // 權重總和 ≤ 1（剩下的是草）：岩石優先（懸崖）、其次石板
         wr = Math.min(1, wr);
         ws = Math.min(ws, 1 - wr);
@@ -151,8 +203,10 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
           tmp.set(hex);
           for (let q = 0; q < 3; q++) col[k * 3 + q] += (tmp.toArray()[q] * detailGain * [tint.r, tint.g, tint.b][q] * (1 + patch) - col[k * 3 + q]) * w;
         };
-        lerpTo(WORLD_TEX.pathStone, ws);
-        lerpTo(palette.terrain.mud, Math.min(1, wd) * 0.75);
+        lerpTo(WORLD_TEX.pathStone, sStone);
+        lerpTo(WORLD_TEX.cliffStone, cliff);
+        if (paddy) lerpTo(F.paddyColor, 0.9);
+        else lerpTo(palette.terrain.mud, Math.min(1, wd) * 0.75);
       }
     }
   }
@@ -175,6 +229,12 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   // ── 外圍地面（docs/37 第 7 節 A1）：地圖邊界外一圈，和地形同一個網格（不多 draw call）；村落蓋在上面 ──
   const A = VILLAGE.apron;
   const half = map.def.size.w / 2;
+  /** 遠景的山（A2：「外圍地面之外的暗色平地要有遠景」）：外圍地面的外半圈慢慢隆起成一圈山，霧裡看是剪影 */
+  const mountain = (_x: number, _z: number, d: number) => {
+    const t = Math.min(1, Math.max(0, (d - A.mountainFrom) / A.mountainRise));
+    return t * t * (3 - 2 * t);
+  };
+  const mountainH = (x: number, z: number) => A.mountainHeight[0] + (A.mountainHeight[1] - A.mountainHeight[0]) * fbm(x * 0.018 + 5, z * 0.018 - 9, seed ^ 0x11, 3);
   /** 外圍地面的高度：邊界上等於地形邊緣的高度，往外慢慢回到 0，加一點起伏 */
   const apronY = (x: number, z: number) => {
     const cx = Math.max(-half + 0.01, Math.min(half - 0.01, x));
@@ -182,7 +242,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     const d = Math.max(Math.abs(x), Math.abs(z)) - half;
     if (d < 0) return map.heightAt(x, z) - 0.08; // 邊界內側的一圈藏在地形下面，接縫不會露出縫隙
     const k = Math.min(1, d / 14);
-    return map.heightAt(cx, cz) * (1 - k * k * (3 - 2 * k)) + (fbm(x * 0.05, z * 0.05, seed ^ 0x3c, 2) - 0.5) * 0.8 * k;
+    return map.heightAt(cx, cz) * (1 - k * k * (3 - 2 * k)) + (fbm(x * 0.05, z * 0.05, seed ^ 0x3c, 2) - 0.5) * 0.8 * k + mountain(x, z, d) * mountainH(x, z);
   };
   let apronGeo: THREE.BufferGeometry | null = null;
   if (textured) {
@@ -196,6 +256,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     const vid = new Map<number, number>();
     const grassC = new THREE.Color(palette.terrain.grass);
     const mudC = new THREE.Color(palette.terrain.mud);
+    const mountC = new THREE.Color(A.mountainColor);
     const vert = (i: number, j: number) => {
       const key = j * (n + 1) + i;
       const got = vid.get(key);
@@ -206,7 +267,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       const road = d >= A.road[0] && d <= A.road[1] ? A.roadDirt : 0;
       const patch = (fbm(x * 0.2, z * 0.2, seed, 2) - 0.5) * 0.18;
       const big = (fbm(x * 0.045 + 31, z * 0.045 - 17, seed ^ 0x9e37, 3) - 0.5) * GROUND_LAYERS.bigPatch;
-      c.copy(grassC).lerp(mudC, road * 0.75);
+      c.copy(grassC).lerp(mudC, road * 0.75).lerp(mountC, mountain(x, z, d) * 0.85);
       const g = detailGain;
       ap.push(x, apronY(x, z), z);
       ac.push(c.r * g * tint.r * (1 + patch + big * 0.75), c.g * g * tint.g * (1 + patch + big * 0.4), c.b * g * tint.b * (1 + patch * 0.6 - big * 0.5));
@@ -289,7 +350,10 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const place = (g: THREE.BufferGeometry, mat: THREE.Material, kind: Piece['kind'], x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1, color?: string, layer?: number) => {
     const out = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m4.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz)));
     if (out.getAttribute('uv')) out.deleteAttribute('uv');
-    if (textured && mat === worldMat) ensureGlow(out);
+    if (textured && mat === worldMat) {
+      if (!out.getAttribute('aSplat')) setSplat(out, [0, 0, 0, 0]);
+      ensureGlow(out);
+    }
     if (color) setColor(out, color, textured ? 1 / LAYER_MEAN : 1);
     if (layer !== undefined) {
       const w: [number, number, number, number] = [0, 0, 0, 0];
@@ -299,11 +363,14 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     pieces.push({ geo: out, mat, kind, x, z });
   };
   const lanternSpots: { x: number; y: number; z: number; s: number; yaw: number }[] = [];
+  const rockSpots: { x: number; y: number; z: number; r: number; yaw: number }[] = [];
   for (const o of map.def.obstacles) {
     const y = map.heightAt(o.x, o.z);
     if (o.kind === 'rock') {
       const g = pebble(o.r * 1.15, rng, 0.14, 12);
-      place(g, rockMat, 'rock', o.x, y + o.r * 0.55, o.z, rng.range(0, Math.PI * 2), 1, 0.8, 1, palette.terrain.rock, SPLAT.rock);
+      const yaw = rng.range(0, Math.PI * 2);
+      rockSpots.push({ x: o.x, y, z: o.z, r: o.r, yaw });
+      place(g, rockMat, 'rock', o.x, y + o.r * 0.55, o.z, yaw, 1, 0.8, 1, palette.terrain.rock, SPLAT.rock);
       g.dispose();
     } else {
       lanternSpots.push({ x: o.x, y, z: o.z, s: Math.max(0.8, o.r / 0.6), yaw: rng.range(0, Math.PI * 2) });
@@ -338,6 +405,35 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   addLanterns(codeLantern.stone, codeLantern.glow, false);
   codeLantern.stone.dispose();
   codeLantern.glow.dispose();
+  // 稻田的田埂（docs/37 第 7 節 A2）：外框＋格與格之間，低低的長條（沒有碰撞，走得過去）
+  if (textured) {
+    const RG = F.ridge;
+    for (const p of paddies) {
+      const lines: [number, number, number, number][] = [];
+      for (let i = 0; i <= p.nx; i++) {
+        const x = p.x - p.w / 2 + (p.w * i) / p.nx;
+        lines.push([x, p.z - p.d / 2, x, p.z + p.d / 2]);
+      }
+      for (let j = 0; j <= p.nz; j++) {
+        const z = p.z - p.d / 2 + (p.d * j) / p.nz;
+        lines.push([p.x - p.w / 2, z, p.x + p.w / 2, z]);
+      }
+      for (const [ax, az, bx, bz] of lines) {
+        const len = Math.hypot(bx - ax, bz - az);
+        // 分段跟著地面高度（田不一定完全平）
+        const nseg = Math.max(1, Math.round(len / 3));
+        for (let k = 0; k < nseg; k++) {
+          const t0 = k / nseg;
+          const t1 = (k + 1) / nseg;
+          const mx = ax + (bx - ax) * (t0 + t1) / 2;
+          const mz = az + (bz - az) * (t0 + t1) / 2;
+          const g = new THREE.BoxGeometry(len / nseg + RG.width, RG.height * 2, RG.width);
+          place(g, worldMat, 'decor', mx, map.heightAt(mx, mz), mz, Math.atan2(-(bz - az), bx - ax), 1, 1, 1, RG.color, undefined);
+          g.dispose();
+        }
+      }
+    }
+  }
 
   // 區塊：WORLD_TEX.chunk 公尺見方一格，同一格、同一個材質的全部合併成一個網格（保留視錐剔除；draw call = 看得到的格數）
   const chunkGroup = new THREE.Group();
@@ -367,74 +463,121 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   };
   rebuildChunks();
 
-  /** 村落（docs/37 第 7 節 A1）：四邊各一排建築、建築後面一排樹；全部在邊界外，玩家走不到、沒有碰撞 */
+  /**
+   * 村落（docs/37 第 7 節 A1→A2）：地圖外圈 3～4 個聚落（每個 5～8 棟＋柵欄、水井、米俵、樹叢圍著），聚落之間是竹林／松林帶；
+   * 全部在邊界外（玩家走不到，沒有碰撞）。另外：戰鬥區邊緣一圈內側的樹（原本球狀樹的位置）換成松、櫻花、竹叢（同樣沒有碰撞，和以前一樣）。
+   */
   const placeVillage = (geo: Record<string, THREE.BufferGeometry>, touch: boolean) => {
     const vr = new Rng(seed ^ 0x7a11);
+    const V = VILLAGE;
     const pick = (w: Record<string, number>) => {
       const tot = Object.values(w).reduce((a, b) => a + b, 0);
       let r = vr.next() * tot;
       for (const [k, v] of Object.entries(w)) if ((r -= v) <= 0) return k;
       return Object.keys(w)[0];
     };
-    // 每一邊：法線方向（往外）與沿邊方向
-    const sides = [
-      { nx: 0, nz: -1 },
-      { nx: 0, nz: 1 },
-      { nx: -1, nz: 0 },
-      { nx: 1, nz: 0 },
-    ];
-    const put = (kind: string, x: number, z: number, yaw: number) => {
+    const put = (kind: string, x: number, z: number, yaw: number, s = 1, kindOf: 'village' | 'decor' = 'village', y?: number) => {
       const g = geo[kind];
-      if (g) place(g, worldMat, 'village', x, apronY(x, z), z, yaw);
+      if (g) place(g, worldMat, kindOf, x, y ?? apronY(x, z), z, yaw, s, s, s);
     };
-    let shrine = false;
-    for (const sd of sides) {
-      const tx = -sd.nz;
-      const tz = sd.nx;
-      // 建築的正面（Blender 裡朝 -Y，匯出後朝 +Z）要朝向地圖中心：yaw 讓 +Z 轉到 -法線
-      const yaw = Math.atan2(-sd.nx, -sd.nz);
-      for (let a = -VILLAGE.span; a <= VILLAGE.span + 0.01; a += VILLAGE.step) {
-        let kind = pick(VILLAGE.weights);
-        if (kind === 'hokora') {
-          if (shrine) kind = 'minka';
-          shrine = true;
-        }
-        const d = VILLAGE.dist + vr.range(-VILLAGE.jitter, VILLAGE.jitter);
-        const along = a + vr.range(-1.5, 1.5);
-        const x = sd.nx * d + tx * along;
-        const z = sd.nz * d + tz * along;
-        if (kind === 'wall') {
-          // 石垣：沿著路邊兩段
-          for (const k of [-2.05, 2.05]) put('ishigaki', sd.nx * (half + 5.5) + tx * (along + k), sd.nz * (half + 5.5) + tz * (along + k), yaw);
-          continue;
-        }
-        put(kind, x, z, yaw + (vr.next() < 0.5 ? 0 : Math.PI * 0) + vr.range(-0.08, 0.08));
-        if ((kind === 'minka' || kind === 'machiya' || kind === 'kura') && vr.next() < VILLAGE.tawara) {
-          const ox = x - sd.nx * 3.2 + tx * 4.2;
-          const oz = z - sd.nz * 3.2 + tz * 4.2;
-          put('tawara', ox, oz, yaw + vr.range(-0.5, 0.5));
+    /** 方形環上的點：角度 θ、離中心 D（取 max(|x|,|z|) = D） */
+    const ring = (th: number, D: number): [number, number] => {
+      const cx = Math.cos(th);
+      const cz = Math.sin(th);
+      const k = D / Math.max(Math.abs(cx), Math.abs(cz));
+      return [cx * k, cz * k];
+    };
+    const outside = (x: number, z: number, m: number) => Math.max(Math.abs(x), Math.abs(z)) >= half + m;
+    const facing = (x: number, z: number) => Math.atan2(-x, -z);
+    const scale = touch ? V.touchScale : 1;
+    // 聚落
+    const base = vr.range(0, Math.PI * 2);
+    const centers: [number, number][] = [];
+    let shrineDone = false;
+    for (let c2 = 0; c2 < V.clusters; c2++) {
+      const [cx, cz] = ring(base + (c2 * Math.PI * 2) / V.clusters + vr.range(-0.25, 0.25), V.clusterDist);
+      centers.push([cx, cz]);
+      const want = vr.int(V.houses[0], V.houses[1]);
+      const placed: [number, number][] = [];
+      let well = false;
+      for (let t = 0; t < 80 && placed.length < want; t++) {
+        const a = vr.range(0, Math.PI * 2);
+        const r = Math.sqrt(vr.next()) * V.clusterR;
+        const x = cx + Math.cos(a) * r;
+        const z = cz + Math.sin(a) * r;
+        if (!outside(x, z, V.roadClear) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < V.spacing)) continue;
+        placed.push([x, z]);
+        let kind = pick(V.weights);
+        if (kind === 'hokora') kind = shrineDone ? 'minka' : ((shrineDone = true), 'hokora');
+        if (kind === 'well') kind = well ? 'machiya' : ((well = true), 'well');
+        put(kind, x, z, facing(x, z) + vr.range(-0.3, 0.3));
+        if ((kind === 'minka' || kind === 'machiya' || kind === 'kura') && vr.next() < V.tawara) {
+          const yaw = facing(x, z);
+          put('tawara', x + Math.cos(yaw) * 4.2 + Math.sin(yaw) * 2, z - Math.sin(yaw) * 4.2 + Math.cos(yaw) * 2, yaw + vr.range(-0.5, 0.5));
         }
       }
-      // 樹：建築後面一排（觸控裝置少一點）
-      const nTrees = Math.round(VILLAGE.trees * (touch ? VILLAGE.touchScale : 1));
-      for (let t = 0; t < nTrees; t++) {
-        const along = vr.range(-VILLAGE.span - 14, VILLAGE.span + 14);
-        const d = vr.range(VILLAGE.treeDist[0], VILLAGE.treeDist[1]);
-        const x = sd.nx * d + tx * along;
-        const z = sd.nz * d + tz * along;
-        const kind = pick(VILLAGE.treeKinds);
-        const s = vr.range(1.0, 1.5);
-        const g = geo[kind];
-        if (g) place(g, worldMat, 'village', x, apronY(x, z) - 0.05, z, vr.range(0, Math.PI * 2), s, s * vr.range(0.9, 1.15), s);
+      // 聚落外圍的柵欄（幾段，沿著圓的切線）
+      const fr0 = vr.range(0, Math.PI * 2);
+      for (let k = 0; k < V.fences; k++) {
+        const ph = fr0 + (k / V.fences) * Math.PI * 1.6;
+        const x = cx + Math.cos(ph) * (V.clusterR + 3.5);
+        const z = cz + Math.sin(ph) * (V.clusterR + 3.5);
+        if (!outside(x, z, V.roadClear - 1)) continue;
+        put('fence', x, z, Math.atan2(-Math.cos(ph), -Math.sin(ph)));
+      }
+      // 圍著聚落的樹叢
+      for (let k = 0; k < Math.round(V.clusterTrees * scale); k++) {
+        const a = vr.range(0, Math.PI * 2);
+        const r = V.clusterR + vr.range(4, 10);
+        const x = cx + Math.cos(a) * r;
+        const z = cz + Math.sin(a) * r;
+        if (!outside(x, z, V.roadClear)) continue;
+        put(pick(V.treeKinds), x, z, vr.range(0, Math.PI * 2), vr.range(1.0, 1.5));
       }
     }
+    // 聚落之間的林帶（竹林、松林為主）＋路邊幾段石垣
+    for (let k = 0; k < Math.round(V.forest * scale); k++) {
+      const th = vr.range(0, Math.PI * 2);
+      const [x, z] = ring(th, half + vr.range(V.forestBand[0], V.forestBand[1]));
+      if (centers.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < V.clusterR + 7)) continue;
+      put(pick(V.forestKinds), x, z, vr.range(0, Math.PI * 2), vr.range(1.0, 1.6));
+    }
+    for (let k = 0; k < V.walls; k++) {
+      const th = vr.range(0, Math.PI * 2);
+      const [x, z] = ring(th, half + 5.5);
+      if (centers.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < V.clusterR + 4)) continue;
+      // 石垣沿著路：長邊和最近的地圖邊平行
+      const yaw = Math.abs(x) > Math.abs(z) ? Math.PI / 2 : 0;
+      put('ishigaki', x, z, yaw);
+    }
+    // 戰鬥區邊緣內側的樹（以前球狀樹在地圖內的那一圈）：避開障礙、水池、台地、稻田、參道、陡處
+    for (let k = 0, made = 0; k < 200 && made < Math.round(V.innerTrees * scale); k++) {
+      const th = vr.range(0, Math.PI * 2);
+      const [x, z] = ring(th, half - vr.range(V.innerBand[0], V.innerBand[1]));
+      if (nearObstacle(x, z, 2) || nearZone(x, z, 2) || nearPlateau(x, z, 0) || inPaddy(x, z) || nearSando(x, z, 2)) continue;
+      const h0 = map.heightAt(x, z);
+      if (Math.abs(map.heightAt(x + 1.5, z) - h0) + Math.abs(map.heightAt(x, z + 1.5) - h0) > 0.8) continue;
+      put(pick(V.treeKinds), x, z, vr.range(0, Math.PI * 2), vr.range(0.9, 1.3), 'village', h0 - 0.05); // 不投影子（和村落同一組區塊）：三角形預算
+      made++;
+    }
+  };
+
+  /** 岩石換成有稜角的岩塊（docs/37 第 7 節 A2）：位置、半徑（碰撞）不變，只換外觀 */
+  const replaceRocks = (iwa: THREE.BufferGeometry[]) => {
+    for (const p of pieces) if (p.kind === 'rock') p.geo.dispose();
+    pieces = pieces.filter((p) => p.kind !== 'rock');
+    rockSpots.forEach((r, i) => place(iwa[i % iwa.length], worldMat, 'rock', r.x, r.y - r.r * 0.08, r.z, r.yaw, r.r * 1.05, r.r * 0.95, r.r * 1.05));
   };
 
   return {
     group,
     upgradeProps({ lanternStone, lanternGlow, fence, village }, touch = false) {
       if (!textured) return;
-      if (village) placeVillage(village, touch);
+      if (village) {
+        placeVillage({ ...village, fence }, touch);
+        const iwa = ['iwa0', 'iwa1', 'iwa2'].map((k) => village[k]).filter(Boolean);
+        if (iwa.length) replaceRocks(iwa);
+      }
       for (const p of pieces) if (p.kind === 'lantern') p.geo.dispose();
       pieces = pieces.filter((p) => p.kind !== 'lantern');
       addLanterns(lanternStone, lanternGlow, true);
