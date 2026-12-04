@@ -139,6 +139,12 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/hokora_s.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/village/ishigaki.glb": {
       "origin": "own",
       "license": "own",
@@ -163,6 +169,18 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/jizo.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/koishi.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/village/kura.glb": {
       "origin": "own",
       "license": "own",
@@ -175,7 +193,19 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/michishirube.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/village/minka.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/ochiba.glb": {
       "origin": "own",
       "license": "own",
       "source": "tools/blender/build.py",
@@ -194,6 +224,12 @@
       "author": "本專案"
     },
     "models/village/shinboku.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/takegaki_s.glb": {
       "origin": "own",
       "license": "own",
       "source": "tools/blender/build.py",
