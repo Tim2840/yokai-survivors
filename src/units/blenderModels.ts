@@ -38,6 +38,10 @@ import bambooUrl from '../assets/models/village/bamboo.glb?inline';
 import iwa0Url from '../assets/models/village/iwa0.glb?inline';
 import iwa1Url from '../assets/models/village/iwa1.glb?inline';
 import iwa2Url from '../assets/models/village/iwa2.glb?inline';
+import toriiWUrl from '../assets/models/village/torii_w.glb?inline';
+import haidenUrl from '../assets/models/village/haiden.glb?inline';
+import shinbokuUrl from '../assets/models/village/shinboku.glb?inline';
+import bambooLoUrl from '../assets/models/village/bamboo_lo.glb?inline';
 import { LAYER_MEAN } from '../art/worldMaterial';
 import monkAtlasUrl from '../assets/textures/chochin-atlas.png?inline';
 import monkGlowUrl from '../assets/textures/chochin-glow.png?inline';
@@ -310,6 +314,8 @@ export async function loadBlenderProps(): Promise<{ lanternStone: THREE.BufferGe
       village[k] = (await propGeometry(url, true)).solid;
     }),
   );
+  // 參道的石燈籠（神社主題）：同一個 Blender 石燈籠，燈室用 aGlow 合併進村落的網格
+  village.tourou = (await propGeometry(stoneLanternUrl, true)).solid;
   return { lanternStone: lantern.solid, lanternGlow: lantern.glow!, fence: fence.solid, village };
 }
 
@@ -328,4 +334,8 @@ const VILLAGE_URLS: Record<string, string> = {
   iwa0: iwa0Url,
   iwa1: iwa1Url,
   iwa2: iwa2Url,
+  torii_w: toriiWUrl,
+  haiden: haidenUrl,
+  shinboku: shinbokuUrl,
+  bamboo_lo: bambooLoUrl,
 };

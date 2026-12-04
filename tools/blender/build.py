@@ -1201,10 +1201,100 @@ def build_iwa(variant):
     return finish_prop(b, g, f'岩塊 {variant}', f'iwa{variant}', 400)
 
 
+def build_torii_w():
+    """鳥居（場景材質版，docs/37 第 7 節 A4）：可以一排擺很多座、和村落合併成同一個網格（原本的 torii.glb 是獨立網格，每座一次 draw call）"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    red = lay('#d8402a', WOODL2)
+    dark = lay('#2b2530', WOODL2)
+    for sx in (-1, 1):
+        b.cone('base', 0.26, 0.22, 0.2, (sx * 1.25, 0, 0.1), lay('#8d877a', STONEL), seg=10)
+        rod(b, 'pillar', (sx * 1.25, 0, 0.18), (sx * 1.17, 0, 3.0), 0.16, 0.14, red, None, seg=10)
+    b.box('nuki', (3.1, 0.16, 0.2), (0, 0, 2.3), red)
+    b.box('gaku', (0.34, 0.1, 0.68), (0, 0, 2.65), dark)
+    for name, size, z, col, lift in (('shimaki', (3.5, 0.24, 0.2), 3.0, red, 0.05), ('kasagi', (4.0, 0.34, 0.16), 3.18, dark, 0.075)):
+        ob = b.box(name, size, (0, 0, z), col)
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.x - e.verts[1].co.x) > 1.0], cuts=6)
+        for v in bm.verts:
+            v.co.z += lift * (v.co.x / (size[0] / 2)) ** 2 * 2.2
+        bm.to_mesh(ob.data)
+        bm.free()
+        attr = ob.data.color_attributes.get('Color')
+        for d in attr.data:
+            d.color = col
+    return finish_prop(b, g, '鳥居（場景版）', 'torii_w', 500)
+
+
+def build_haiden():
+    """拜殿（6×4.5 公尺）：石的基壇、木的柱與格子、大的檜皮屋頂（木頭層）、正面垂下的鈴緒與注連繩、兩盞吊燈籠、窗戶透出燈光"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    W, D, H = 6.0, 4.5, 2.6
+    b.box('kidan', (W + 1.4, D + 1.4, 0.5), (0, 0, 0.25), lay('#8d877a', STONEL), bevel=0.04)
+    b.box('body', (W, D, H), (0, 0, 0.5 + H / 2), lay('#b8452e', WOODL2), bevel=0.03)
+    for x in (-W / 2, -W / 6, W / 6, W / 2):
+        b.box('hashira', (0.22, 0.22, H), (x, -D / 2 - 0.05, 0.5 + H / 2), lay('#c9502e', WOODL2))
+    window(b, g, -1.4, 1.75, 1.4, 1.1, -D / 2, bars=5)
+    window(b, g, 1.4, 1.75, 1.4, 1.1, -D / 2, bars=5)
+    for k in range(3):
+        b.box('step', (2.2, 0.4, 0.5 - k * 0.16), (0, -D / 2 - 0.9 - k * 0.38, (0.5 - k * 0.16) / 2), lay('#8d877a', STONEL))
+    gable_roof(b, W, D, 0.5 + H, 0.5 + H + 1.7, lay('#5a4636', WOODL2), over=0.9, rows=3, ridge_color=lay('#3a2a24', WOODL2))
+    # 注連繩（正面，一條粗繩＋四片紙垂）
+    rod(b, 'shimenawa', (-1.6, -D / 2 - 0.25, 2.75), (1.6, -D / 2 - 0.25, 2.75), 0.1, 0.1, lay('#d8c690'), None, seg=8)
+    for x in (-1.0, -0.35, 0.35, 1.0):
+        b.box('shide', (0.14, 0.03, 0.34), (x, -D / 2 - 0.27, 2.5), lay('#f4f2ea'))
+    for sx in (-1, 1):
+        hanging_lantern(b, g, (sx * 2.4, -D / 2 - 0.7, 2.4), 1.1)
+    return finish_prop(b, g, '拜殿', 'haiden', 1400)
+
+
+def build_shinboku():
+    """神木（約 8 公尺的大樹）：粗樹幹、三團深綠的樹冠、腰間一圈注連繩＋紙垂、根部一圈石的玉垣"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    bark = lay('#4a3428', WOODL2)
+    b.cone('miki', 0.75, 0.45, 4.2, (0, 0, 2.1), bark, seg=10, caps=False)
+    rod(b, 'eda', (0, 0, 3.6), (1.6, 0.3, 5.2), 0.32, 0.15, bark, None, seg=6)
+    rod(b, 'eda2', (0, 0, 3.8), (-1.4, -0.2, 5.6), 0.3, 0.14, bark, None, seg=6)
+    for (c, r, col) in (((1.7, 0.3, 5.9), 2.0, '#25503a'), ((-1.5, -0.2, 6.3), 2.1, '#2b5a40'), ((0.1, 0.1, 7.2), 1.9, '#2f6244')):
+        b.sphere('kozue', r, c, lay(col), scale=(1, 1, 0.75), seg=9, rings=6)
+    b.torus('nawa', 0.66, 0.09, (0, 0, 1.9), lay('#d8c690'), seg=14, tube=5)
+    for k in range(4):
+        a = k / 4 * math.pi * 2
+        b.box('shide', (0.12, 0.03, 0.3), (math.cos(a) * 0.72, math.sin(a) * 0.72, 1.76), lay('#f4f2ea'), rot=(0, 0, a + math.pi / 2))
+    for k in range(10):
+        a = k / 10 * math.pi * 2
+        b.box('tamagaki', (0.22, 0.22, 0.6), (math.cos(a) * 1.8, math.sin(a) * 1.8, 0.3), lay('#8d877a', STONEL))
+    b.torus('tamarail', 1.8, 0.05, (0, 0, 0.5), lay('#8d877a', STONEL), seg=20, tube=4)  # 玉垣的橫木：把每根石柱接起來
+    return finish_prop(b, g, '神木', 'shinboku', 1100)
+
+
+def build_bamboo_lo():
+    """遠處的竹叢（便宜版，A4：竹林山道要密、三角形預算有限）：六根三角柱的竹子＋兩團葉"""
+    lib.reset()
+    b, g = Builder(), Builder()
+    import random
+    rnd = random.Random(9)
+    tops = []
+    for k in range(6):
+        a = k / 6 * math.pi * 2
+        x, y = math.cos(a) * rnd.uniform(0.2, 0.55), math.sin(a) * rnd.uniform(0.2, 0.55)
+        h = rnd.uniform(4.5, 6.0)
+        top = (x * 1.5, y * 1.5, h)
+        tops.append(top)
+        b.cone('take', 0.07, 0.04, h, (x * 1.25, y * 1.25, h / 2), lay('#7aa05a', WOODL2), rot=(-(y * 0.5) / h * 2, (x * 0.5) / h * 2, 0), seg=3, caps=False)
+    b.cone('takene', 0.3, 0.8, 0.2, (0, 0, 0.1), lay('#4a5a36'), seg=6)  # 根元的土堆：每根竹子都插在上面（稽核：不懸空）
+    for c in ((0.4, 0.2, 5.0), (-0.4, -0.2, 5.4)):
+        b.sphere('takeha', 0.95, c, lay('#5e9a4e'), scale=(1, 1, 0.5), seg=6, rings=3)
+    return finish_prop(b, g, '竹叢（便宜版）', 'bamboo_lo', 160)
+
+
 def build_village():
     import os
     os.makedirs(OUT + '/village', exist_ok=True)
-    return [build_minka(), build_machiya(), build_kura(), build_hokora(), build_ishigaki(), build_well(), build_tawara(), build_sakura(), build_pine(), build_bamboo(), build_iwa(0), build_iwa(1), build_iwa(2)]
+    return [build_minka(), build_machiya(), build_kura(), build_hokora(), build_ishigaki(), build_well(), build_tawara(), build_sakura(), build_pine(), build_bamboo(), build_iwa(0), build_iwa(1), build_iwa(2), build_torii_w(), build_haiden(), build_shinboku(), build_bamboo_lo()]
 
 
 if __name__ == '__main__':
