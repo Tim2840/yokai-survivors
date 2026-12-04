@@ -62,6 +62,9 @@ uniform sampler2D uWood;
 uniform vec4 uTile;
 uniform float uGain;
 uniform float uGlow;
+uniform vec3 uPlayer;
+uniform vec4 uPool;
+uniform vec3 uPoolColor;
 varying vec4 vSplat;
 varying float vGlow;
 varying vec3 vWPos;
@@ -91,6 +94,29 @@ const FRAG_BODY = /* glsl */ `
   }
 `;
 
+/**
+ * 玩家腳下的暖色光池（A6）：地面材質自己依離玩家的水平距離加暖色亮度（乘在地面本身的顏色上，保留貼圖細節），
+ * 不是真光源——角色、敵人不受影響（D88 角色被玩家光洗白的教訓）。全部共用同一組 uniform（每幀 runView 更新玩家位置，不重編著色器）。
+ * uPool：x = 全亮半徑、y = 漸冷寬度、z = 強度（0 = 關）、w = 高度方向的衰減（玩家跳起來或在台地上時，離太遠的地面不亮）。
+ */
+export const worldUniforms = {
+  uPlayer: { value: new THREE.Vector3() },
+  uPool: { value: new THREE.Vector4(0, 1, 0, 3) },
+  uPoolColor: { value: new THREE.Color('#ffc477') },
+};
+export function setGroundPool(pool: { radius: number; fade: number; strength: number; color: string } | undefined): void {
+  worldUniforms.uPool.value.set(pool?.radius ?? 0, pool?.fade ?? 1, pool?.strength ?? 0, 3);
+  if (pool) worldUniforms.uPoolColor.value.set(pool.color);
+}
+const POOL = /* glsl */ `
+  if (uPool.z > 0.0) {
+    float pd = distance(vWPos.xz, uPlayer.xz);
+    float pool = 1.0 - smoothstep(uPool.x, uPool.x + uPool.y, pd);
+    pool *= 1.0 - smoothstep(0.0, uPool.w, abs(vWPos.y - uPlayer.y));
+    totalEmissiveRadiance += diffuseColor.rgb * uPoolColor * (pool * pool * uPool.z);
+  }
+`;
+
 /** 一局建一個（worldView 負責 dispose）；貼圖是全域共用的，不跟著 dispose */
 export function worldMaterial(): THREE.Material {
   const m = lit({ vertexColors: true, roughness: 0.9 });
@@ -108,6 +134,9 @@ export function worldMaterial(): THREE.Material {
       // 頂點色已經乘了 1/LAYER_MEAN 補亮度的話，這裡就是 1
       uGain: { value: 1 },
       uGlow: { value: WORLD_TEX.glow },
+      uPlayer: worldUniforms.uPlayer,
+      uPool: worldUniforms.uPool,
+      uPoolColor: worldUniforms.uPoolColor,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_HEAD}`)
@@ -116,7 +145,7 @@ export function worldMaterial(): THREE.Material {
       .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_BODY}`)
       // 發光（窗戶的燈光、吊燈籠）：aGlow = 1 的頂點自己發光，亮度超過光暈門檻；和其他東西同一個網格、同一次 draw call
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;\n${POOL}`);
   };
   const prevKey = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${prevKey()}|splat`;

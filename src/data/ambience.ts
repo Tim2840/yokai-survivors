@@ -28,6 +28,11 @@ export interface AmbienceDef {
   mobileScale: number;
   /** 地形顏色的倍率（白天要更亮、更飽和；沒寫 = 不變） */
   terrainTint?: string;
+  /**
+   * 玩家腳下的暖色光池（docs/37 第 7 節 A6）：只畫在地面材質（worldMaterial）上，不是真光源，角色不會被洗白。
+   * radius = 全亮的半徑、fade = 往外漸冷的寬度（公尺）、strength = 加亮的幅度（乘在地面本身的顏色上）、color = 光的顏色。沒有就不畫（白天）。
+   */
+  groundPool?: { radius: number; fade: number; strength: number; color: string };
   /** 玩家身上那盞光的強度倍率（白天不需要那麼亮；沒寫 = 1） */
   playerLight?: number;
   /** 邊緣光強度倍率（look.rim × 這個；沒寫 = 1）：夜晚的月光邊緣光可以重一點 */
@@ -45,8 +50,11 @@ export const AMBIENCE: Record<string, AmbienceDef> = {
       lightAzimuth: 65,
     },
     fog: { color: '#2d4d5e', near: 45, far: 140 },
-    hemi: { sky: '#6a86c8', ground: '#33523f', intensity: 0.55 },
+    hemi: { sky: '#6a86c8', ground: '#3d4a2e', intensity: 0.55 },
     groundDetail: { tile: 5, strength: 0.55 },
+    // A6（主 session：「跟隨鏡頭下的地面是一片偏藍的深青綠，暗、冷、平」）：夜晚草地往暗橄欖綠／墨綠拉，和天空的藍分開；玩家腳下一圈暖黃的燈光
+    terrainTint: '#c9c08a',
+    groundPool: { radius: 3.4, fade: 3.6, strength: 1.15, color: '#ffbf6e' },
     tufts: { count: 4300, height: [0.28, 0.5], colors: ['#78ad68', '#9bc474', '#5f9a64', '#b0c97a'] },
     // A5（docs/37 第 7 節）：跟隨鏡頭那一圈要有小花叢 → 叢數 36 → 70（實例化，同一次 draw call）
     flowers: { clusters: 70, perCluster: 14, colors: ['#f6f1e6', '#f6a6bf', '#ffe08a', '#c9b4ff'] },
@@ -97,6 +105,7 @@ AMBIENCE['highlands@dusk'] = {
   fog: { color: '#f2b483', near: 40, far: 150 },
   hemi: { sky: '#c4a8d8', ground: '#7a7090', intensity: 1.35 },
   terrainTint: '#f2e0b4',
+  groundPool: { radius: 2.5, fade: 3, strength: 0.25, color: '#ffc98a' },
   motes: { count: 60, color: '#ffe08a', size: 0.3, height: [0.8, 3.0], range: 24 },
   tufts: { count: 1700, height: [0.32, 0.55], colors: ['#8aa850', '#a0b45a', '#7a9a50', '#b8b866'] },
   playerLight: 0.3,

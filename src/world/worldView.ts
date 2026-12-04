@@ -10,7 +10,7 @@ import { ambienceFor, type AmbienceDef } from '../data/ambience';
 import { groundDetailTexture, groundDetailGain } from '../art/groundTexture';
 import { GROUND_LAYERS, WORLD_TEX, currentLook } from '../data/look';
 import { SANDO, VILLAGE, FIELDS, GROUND_PROPS, MAP_THEMES, type MapTheme } from '../data/scenery';
-import { worldMaterial, setSplat, setColor, ensureGlow, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
+import { worldMaterial, setSplat, setColor, ensureGlow, setGroundPool, LAYER_MEAN, SPLAT } from '../art/worldMaterial';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -354,6 +354,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const detailTex = detail && !textured ? groundDetailTexture(seed, amb.groundDetail.strength) : null;
   // 場景貼圖材質：地形、岩石、石燈籠、柵欄共用這一個（同一個著色器程式）
   const worldMat = trackM(worldMaterial());
+  setGroundPool(amb.groundPool);
   const terrainMat = textured ? worldMat : trackM(softVertexColors(detailTex ? { map: detailTex } : {}));
   if (detailTex) texs.push(detailTex);
   const terrain = new THREE.Mesh(terrainGeo, terrainMat);
