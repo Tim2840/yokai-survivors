@@ -67,10 +67,51 @@ export const FIELDS = {
   size: [8, 13] as [number, number],
   awayFromStart: 15,
   maxSlope: 0.7,
-  paddyColor: '#4f5a3c',
+  paddyColor: '#3f5658',
+  /** 稻田的水面：發光頂點的強度（不加光源、不加 draw call；夜空映在水上的感覺） */
+  waterGlow: 0.16,
+  /** 秧苗：每格幾排、排的寬與高 */
+  rice: { rows: 4, width: 0.09, height: 0.16, color: '#6fa04e' },
   ridge: { width: 0.32, height: 0.14, color: '#5f7a4a' },
   pathWidth: 1.3,
   pathDirt: 0.75,
   /** 小徑彎曲的幅度（公尺） */
   pathWander: 9,
 } as const;
+
+/**
+ * 每張地圖一個主題（docs/37 第 7 節 A3）：同一套建築與植物，換聚落的組成、植物比例、稻田數量。
+ * 一局的第 1、3、5… 關是「村落」，第 2、4… 關是「竹林山道」（themeForStage）。只換外觀，不碰玩法。
+ */
+export interface MapTheme {
+  id: string;
+  /** 蓋掉 VILLAGE 的欄位 */
+  village: Partial<{ clusters: number; houses: [number, number]; weights: Record<string, number>; forest: number; forestKinds: Record<string, number>; treeKinds: Record<string, number>; innerTrees: number; walls: number; clusterTrees: number }>;
+  /** 每個聚落都可以有一座小社殿（竹林山道：參拜路上的小村） */
+  shrinePerCluster: boolean;
+  fields: number;
+  mountainColor: string;
+}
+export const MAP_THEMES: Record<string, MapTheme> = {
+  village: { id: 'village', village: {}, shrinePerCluster: false, fields: 4, mountainColor: '#24402f' },
+  bambooPath: {
+    id: 'bambooPath',
+    village: {
+      clusters: 3,
+      houses: [3, 5],
+      weights: { minka: 1.6, machiya: 0.8, kura: 0.5, well: 0.5, hokora: 1.6 },
+      forest: 85,
+      forestKinds: { bamboo: 0.75, pine: 0.2, sakura: 0.05 },
+      treeKinds: { bamboo: 0.6, pine: 0.3, sakura: 0.1 },
+      innerTrees: 14,
+      walls: 14,
+      clusterTrees: 7,
+    },
+    shrinePerCluster: true,
+    fields: 1,
+    mountainColor: '#1e3a30',
+  },
+};
+export function themeForStage(stageIndex: number): MapTheme {
+  return stageIndex % 2 === 1 ? MAP_THEMES.bambooPath : MAP_THEMES.village;
+}

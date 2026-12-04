@@ -216,3 +216,21 @@ typecheck ✓、npm test 464 ✓、check:main ✓。
 **截圖**：`screenshots/review/overview-a2-{top,oblique}.jpg`、`artcmp-a2after-{edge-desktop,low-desktop,play-phone-portrait,busy-phone-portrait,edgehigh-phone-portrait}.jpg`（改前 = `artcmp-a1after-*`，同一個鏡頭）。
 
 **還看得到的缺點**：稻田沒有水面反光與秧苗（遠看是深綠的方格）；台地懸崖整面都是石垣，坡道與自然岩壁沒有分開；遠山是平滑的隆起，沒有樹林的質感；小徑在台地坡道上會斷掉（陡處不畫）。
+
+### 7.6 A3（建模師，2026-12-04）：丘不再是石堆、坡道與岩壁分開、稻田水面與秧苗、遠山樹林、兩種地圖主題
+
+**做了什麼**（主 session A2 審核意見逐項）
+1. **石垣只給台地的懸崖**：用台地的位置與坡道方向判斷「台地邊緣、不是坡道」的陡處才是石垣；丘的陡坡改成草地＋零星的自然岩壁（雜訊決定哪裡露出岩石）。舊版（A2）是所有陡處都石垣，丘看起來像一顆石頭堆。
+2. **坡道 → 泥土路**：台地緩坡畫成泥土，小徑接上去，不再在陡處斷掉。
+3. **稻田**：水面是「發光頂點」（`FIELDS.waterGlow`，夜空映在水上的感覺，不加光源與 draw call）＋偏藍的濕泥色；每格 4 排秧苗（細長條，沒有碰撞）。
+4. **遠山的樹林質感**：山上的頂點色加一團一團的明暗（樹冠的感覺）。
+5. **地圖主題**（`MAP_THEMES`、`themeForStage`；開發與截圖可用 `?theme=bambooPath` 強制）：
+   - 第 1、3、5… 關「村落」：4 個聚落、4 塊稻田、櫻花松竹混合。
+   - 第 2、4… 關「竹林山道」：3 個小聚落（3～5 棟、每個都可以有小社殿）、竹林為主（75%）、路邊石垣多、稻田 1 塊、山色較深。
+   - 只換外觀，玩法完全不變。
+
+**數字**：p1（程式建模）79／77／76、三角形 211,720；帶滿技法（Blender，手機橫式）54／56／53（同 A2）；同 p1 情境、Blender、手機直式 52／242,556（A2：52／241,838，多的是秧苗）；著色器程式 50；測試頁 8.5 MB。
+**回歸**：p1 ✓、e1 ✓、j1 ✓；npm test 465 ✓、check:main ✓（這批沒有改 Blender 模型）。
+**截圖**：`screenshots/review/overview-a3-oblique.jpg`（村落）、`overview-a3bamboo-oblique.jpg`（竹林山道）、`artcmp-a3after-{low-desktop（丘），play-phone-portrait，busy-phone-portrait，edge-desktop}.jpg`。
+
+**還看得到的缺點**：坡道的泥土在俯瞰看是一大片深色；竹林山道的竹林還不夠密（三角形預算）；稻田的秧苗是長條，近看沒有一株一株的感覺；主題只有兩種，神社主題（鳥居列、石燈籠參道）還沒做。
