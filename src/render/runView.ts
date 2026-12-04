@@ -8,6 +8,7 @@ import type { Run } from '../game/run';
 import { COMBAT } from '../data/combat';
 import { buildLanternMonk, type Character } from '../units/lanternMonk';
 import { SANDO, themeForStage, MAP_THEMES } from '../data/scenery';
+import { worldUniforms } from '../art/worldMaterial';
 import { buildKappa } from '../units/kappa';
 import { buildAkaOni } from '../units/akaOni';
 import { ENEMY_MODELS } from '../units/enemyModels';
@@ -501,6 +502,8 @@ export class RunView {
     this.bossTele.update(t);
     this.swingView?.update();
     this.ambience.update(t, this.renderer.camera.position, run.px, run.pz);
+    // 地面的暖色光池跟著玩家（A6；uniform，不重編著色器）
+    worldUniforms.uPlayer.value.set(run.px, run.py, run.pz);
 
     // 鬼火
     const pr = run.projectiles;

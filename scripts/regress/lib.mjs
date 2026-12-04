@@ -222,11 +222,17 @@ export async function hudTopOk(ctx, label = '') {
     const rg = document.createRange();
     rg.selectNodeContents(ab);
     const lines = new Set([...rg.getClientRects()].map((q) => Math.round(q.top))).size;
-    return { hp: box('.hud-hp'), bar: box('.hud-hp .bar'), wave: box('.hud-wave'), btns: box('.hud-btns'), note: box('#wave-note'), lines };
+    // 頂端提示下面那些框（頭目血條、要素說明、箭頭、試煉、聯動）：看得到的才量（全掃，不列清單外的）
+    const under = [...document.querySelectorAll('.hud-boss, .hud-element, .hud-portal, .hud-trial, .hud-synergy')]
+      .filter((e) => !e.classList.contains('hidden') && e.getBoundingClientRect().width > 0)
+      .map((e) => ({ id: e.id || e.className, ...box('#' + e.id) }));
+    return { hp: box('.hud-hp'), bar: box('.hud-hp .bar'), wave: box('.hud-wave'), btns: box('.hud-btns'), note: document.querySelector('#wave-note')?.textContent ? box('#wave-note') : null, under, lines };
   });
   expect(r.lines === 1, `「能力」鈕被擠成 ${r.lines} 行（${vp.name}${label}）`);
   expect(r.bar && r.bar.w >= 40, `血條被擠太短（${vp.name}${label}）：${JSON.stringify(r.bar)}`);
   const ov = (a, b) => a && b && a.w > 0 && b.w > 0 && a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
   expect(!ov(r.hp, r.wave) && !ov(r.wave, r.btns), `頂端列重疊（${vp.name}${label}）：${JSON.stringify(r)}`);
   expect(!ov(r.note, r.hp) && !ov(r.note, r.btns), `提示蓋住血條或右上的鈕（${vp.name}${label}）：${JSON.stringify(r)}`);
+  for (const u of r.under) expect(!ov(r.note, u), `提示字蓋住 ${u.id}（${vp.name}${label}）：${JSON.stringify({ note: r.note, box: u })}`);
+  for (let i = 0; i < r.under.length; i++) for (let k = i + 1; k < r.under.length; k++) expect(!ov(r.under[i], r.under[k]), `${r.under[i].id} 和 ${r.under[k].id} 重疊（${vp.name}${label}）：${JSON.stringify([r.under[i], r.under[k]])}`);
 }

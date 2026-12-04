@@ -117,6 +117,12 @@ export function buildHud(parent: HTMLElement): Hud {
   const hpText = q('hp-text');
   const waveText = q('wave-text');
   const timer = q('wave-timer');
+  /** 頂端提示字下面的框（頭目血條、要素說明、箭頭）不能被提示蓋到：量提示的實際底邊，框的 top 取 max（2026-12-04：頭目出場時提示字蓋住血條，手機橫式一行也會蓋） */
+  const placeUnderNote = () => {
+    const nb = note.textContent ? note.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 4 : 0;
+    root.style.setProperty('--note-bottom', `${Math.round(nb)}px`);
+  };
+  if (typeof window !== 'undefined') window.addEventListener('resize', placeUnderNote);
   const note = q('wave-note');
   const waveDiff = q('wave-diff');
   const bossBar = q('boss-bar');
@@ -220,6 +226,7 @@ export function buildHud(parent: HTMLElement): Hud {
         waveDiff.classList.toggle('hidden', diff <= 0);
         // 第 2 關起多一行「難度 +n%」：下面的提示框（頭目血條、要素說明、箭頭）跟著往下讓一行，不蓋到波數旁的提示字
         root.style.setProperty('--diff-shift', diff > 0 ? '16px' : '0px');
+        placeUnderNote();
       }
       const left = Math.ceil(run.timeLeft);
       if (left !== lastTimer) {
@@ -245,7 +252,7 @@ export function buildHud(parent: HTMLElement): Hud {
       if (noteText !== lastNote) {
         lastNote = noteText;
         note.textContent = noteText;
-        note.classList.toggle('alarm', run.director.swarm);
+        placeUnderNote();
       }
       // 角色資源條（docs/35：赤鬼的怒氣；沒有被動資源的妖怪不顯示）
       const res = run.resource;
