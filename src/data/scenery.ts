@@ -30,18 +30,114 @@ export const SANDO = {
  * - 樹在建築後面（離中心 treeDist），每邊 trees 棵（觸控裝置乘 touchScale）；種類比例 treeKinds。
  */
 export const VILLAGE = {
-  apron: { width: 40, cell: 4, road: [1.2, 4.2] as [number, number], roadDirt: 0.85 },
-  span: 52,
-  step: 11,
-  dist: 68,
-  jitter: 1.5,
-  weights: { minka: 3, machiya: 3, kura: 1.4, well: 0.6, wall: 1.2, hokora: 0.5 } as Record<string, number>,
-  /** 建築旁邊放米俵堆的機率 */
-  tawara: 0.35,
-  trees: 13,
-  treeDist: [76, 92] as [number, number],
+  apron: { width: 72, cell: 5, road: [1.2, 4.2] as [number, number], roadDirt: 0.85, mountainFrom: 40, mountainRise: 26, mountainHeight: [8, 30] as [number, number], mountainColor: '#24402f' },
+  /** 聚落（A2：使用者「太稀、像模型展示」→ 改成幾個聚在一起的村落） */
+  clusters: 4,
+  clusterDist: 74,
+  clusterR: 12,
+  houses: [5, 8] as [number, number],
+  spacing: 7.2,
+  /** 建築離地圖邊界至少幾公尺（中間是泥土路） */
+  roadClear: 6,
+  weights: { minka: 3, machiya: 3, kura: 1.4, well: 0.8, hokora: 0.6 } as Record<string, number>,
+  tawara: 0.4,
+  fences: 6,
+  clusterTrees: 6,
+  /** 聚落之間的林帶 */
+  forest: 60,
+  forestBand: [7, 34] as [number, number],
+  forestKinds: { bamboo: 0.45, pine: 0.4, sakura: 0.15 } as Record<string, number>,
+  walls: 8,
+  /** 戰鬥區邊緣內側的樹（以前球狀樹在地圖內的位置；沒有碰撞，和以前一樣） */
+  innerTrees: 10,
+  innerBand: [1.5, 6] as [number, number],
   treeKinds: { sakura: 0.35, pine: 0.4, bamboo: 0.25 } as Record<string, number>,
   touchScale: 0.7,
   /** 村落自己的合併區塊（公尺見方）：大一點，看得到的塊數少（draw call） */
   chunk: 60,
 } as const;
+
+/**
+ * 戰鬥區內部的層次（docs/37 第 7 節 A2）：稻田（地面畫成濕泥＋低低的田埂，田埂沒有碰撞、高 0.14 公尺，走得過去）、小徑（出生點到台地坡腳與稻田）。
+ * **純外觀**：地形種類、碰撞、要素位置、玩法數字都不變。稻田位置用地圖種子另外的 Rng 抽（不影響地圖生成）。
+ */
+export const FIELDS = {
+  count: 4,
+  tries: 600,
+  size: [8, 13] as [number, number],
+  awayFromStart: 15,
+  maxSlope: 0.7,
+  paddyColor: '#3f5658',
+  /** 稻田的水面：發光頂點的強度（不加光源、不加 draw call；夜空映在水上的感覺） */
+  waterGlow: 0.16,
+  /** 秧苗：每格幾排、排的寬與高 */
+  rice: { rows: 4, gap: 0.5, width: 0.07, height: 0.3, color: '#6fa04e' },
+  /** 台地坡道上的兩條車轍（離中線 offset × 坡道寬、寬 width 公尺） */
+  rut: { offset: 0.2, width: 0.55 },
+  ridge: { width: 0.32, height: 0.14, color: '#5f7a4a' },
+  pathWidth: 1.3,
+  pathDirt: 0.75,
+  /** 小徑彎曲的幅度（公尺） */
+  pathWander: 9,
+} as const;
+
+/**
+ * 每張地圖一個主題（docs/37 第 7 節 A3）：同一套建築與植物，換聚落的組成、植物比例、稻田數量。
+ * 一局的第 1、3、5… 關是「村落」，第 2、4… 關是「竹林山道」（themeForStage）。只換外觀，不碰玩法。
+ */
+export interface MapTheme {
+  id: string;
+  /** 蓋掉 VILLAGE 的欄位 */
+  village: Partial<{ clusters: number; houses: [number, number]; weights: Record<string, number>; forest: number; forestKinds: Record<string, number>; treeKinds: Record<string, number>; innerTrees: number; walls: number; clusterTrees: number }>;
+  /** 每個聚落都可以有一座小社殿（竹林山道：參拜路上的小村） */
+  shrinePerCluster: boolean;
+  /** 神社主題：地圖外一側一座神社（參道上一排鳥居、兩側石燈籠、拜殿、神木） */
+  shrineComplex?: { torii: number; spacing: number; lanternEvery: number; from: number };
+  fields: number;
+  mountainColor: string;
+}
+export const MAP_THEMES: Record<string, MapTheme> = {
+  village: { id: 'village', village: {}, shrinePerCluster: false, fields: 4, mountainColor: '#24402f' },
+  bambooPath: {
+    id: 'bambooPath',
+    village: {
+      clusters: 3,
+      houses: [3, 5],
+      weights: { minka: 1.6, machiya: 0.8, kura: 0.5, well: 0.5, hokora: 1.6 },
+      // 竹林要密（A4）：林帶大多用便宜版竹叢（104 三角形，原版 290），棵數多一倍
+      forest: 170,
+      forestKinds: { bamboo_lo: 0.7, bamboo: 0.08, pine: 0.18, sakura: 0.04 },
+      treeKinds: { bamboo: 0.6, pine: 0.3, sakura: 0.1 },
+      innerTrees: 14,
+      walls: 14,
+      clusterTrees: 7,
+    },
+    shrinePerCluster: true,
+    fields: 1,
+    mountainColor: '#1e3a30',
+  },
+};
+MAP_THEMES.shrine = {
+  id: 'shrine',
+  village: {
+    clusters: 2,
+    houses: [3, 5],
+    weights: { minka: 1.2, machiya: 1.6, kura: 0.6, well: 0.5 },
+    forest: 90,
+    forestKinds: { pine: 0.55, sakura: 0.3, bamboo_lo: 0.15 },
+    treeKinds: { sakura: 0.45, pine: 0.45, bamboo: 0.1 },
+    innerTrees: 12,
+    walls: 10,
+    clusterTrees: 5,
+  },
+  shrinePerCluster: false,
+  shrineComplex: { torii: 5, spacing: 4.5, lanternEvery: 2, from: 4 },
+  fields: 2,
+  mountainColor: '#21402f',
+};
+
+/** 一局裡輪流：村落 → 竹林山道 → 神社 → 村落…（A4 起三種） */
+const THEME_ORDER = ['village', 'bambooPath', 'shrine'];
+export function themeForStage(stageIndex: number): MapTheme {
+  return MAP_THEMES[THEME_ORDER[((stageIndex % THEME_ORDER.length) + THEME_ORDER.length) % THEME_ORDER.length]];
+}

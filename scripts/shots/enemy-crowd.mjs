@@ -1,4 +1,4 @@
-// 敵人造型的驗收（docs/37 7.5）：①一隻的近景（臉、盔甲的貼圖）②同一種 200 隻滿場（手機直式、遊玩鏡頭：分不分得出來、會不會和地面混在一起）＋ draw call／三角形。
+// 敵人造型的驗收（docs/37 7.8）：①一隻的近景（臉、盔甲的貼圖）②同一種 200 隻滿場（手機直式、遊玩鏡頭：分不分得出來、會不會和地面混在一起）＋ draw call／三角形。
 // 用法：NODE_PATH=node_modules node scripts/shots/enemy-crowd.mjs <標籤> <敵人 id> [數量=200] → screenshots/crowd-<標籤>-{face,crowd}.png
 import { launch, openPage, startRun, VIEWPORTS } from '../regress/lib.mjs';
 import { waitBlender } from './helpers.mjs';

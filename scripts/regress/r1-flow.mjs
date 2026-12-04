@@ -2,7 +2,10 @@
 // → 真的走過去站著按互動 → 頭目出現（血條）→ 頭目倒下 → 傳送門（箭頭）＋寶箱
 // → 真的走進去（鍵盤或搖桿）→ 過關畫面 → 點「出發」→ 第 2 關 → 暫停放棄 → 結算 → 重載後存檔還在 → 再來一局會重置。
 // 跳時間、傳送到祭壇旁、頭目「倒下」用開發介面（頭目 HP 太高、等 3 分鐘沒意義），其餘（走過去、按互動、點卡、走進傳送門）全用真實輸入。三種畫面各一次，卡住偵測。
-import { pressInteract, openPage, startRun, press, step, expect, shot, reportErrors, untilDone, snapshotOf, walkOnto as walkOntoLib, hudTopOk, VIEWPORTS } from './lib.mjs';
+import { pressInteract, openPage, startRun, press, step as step0, expect, shot, reportErrors, untilDone, snapshotOf, walkOnto as walkOntoLib, hudTopOk, VIEWPORTS } from './lib.mjs';
+
+// 整局流程每步都多次來回；桌面滿場 320 隻敵人時每步約 30 秒上下（2026-12-04 量），每步預設 60 秒
+const step = (label, fn, stallSec = 60) => step0(label, fn, stallSec);
 
 export const meta = { id: 'r1', desc: '整局流程：開局→升級選卡→召喚祭壇（箭頭→走過去按互動）→頭目→傳送門＋寶箱→過關畫面→第 2 關（難度 %）→放棄→結算→重載後存檔還在（三種畫面）', max: 600, stall: 60 };
 
@@ -57,8 +60,9 @@ export async function run(browser) {
         const txt = await page.locator('#portal-text').innerText();
         expect(/召喚祭壇 \d+ 公尺/.test(txt), `箭頭文字不對：${txt}`);
         // 第 30% 剛好也是足輕第一次出場：新人類的提示會先佔 7 秒的提示欄，之後才輪到祭壇的提示（箭頭一直都在）
-        for (let i = 0; i < 40 && (await page.locator('#wave-note').innerText()) !== '召喚祭壇出現了'; i++) {
-          await page.evaluate(() => window.__game.advance(0.5));
+        // 每輪前進 1 秒再畫一次（HUD 只在畫的時候更新）；場景變重之後每畫一次要更久，原本 0.5 秒一輪會超過 stall
+        for (let i = 0; i < 25 && (await page.locator('#wave-note').innerText()) !== '召喚祭壇出現了'; i++) {
+          await page.evaluate(() => window.__game.advance(1));
           if ((await page.evaluate(() => window.__game.screens)).includes('levelup')) await dismissLevelUps();
           await page.evaluate(() => window.__game.render());
         }
@@ -66,7 +70,7 @@ export async function run(browser) {
         expect(note === '召喚祭壇出現了', `提示文字不對：${note}`);
         await hudTopOk(ctx, '・召喚祭壇提示');
         files.push(await shot(ctx, 'r1-altar'));
-      });
+      }, 60);
 
       await step(`${vp.name} 走上祭壇站著按互動 → 頭目出現：血條顯示、祭壇收掉`, async () => {
         const a = await page.evaluate(() => window.__game.run.summon.altar);

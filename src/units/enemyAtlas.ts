@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import atlasUrl from '../assets/textures/enemy-atlas.png?inline';
 
 /**
- * 人類敵人共用的小貼圖集（docs/37 7.5；tools/blender/humans_jp.py 畫的）：畫出來的臉、胴丸、陣笠、盾…
+ * 人類敵人共用的小貼圖集（docs/37 7.8；tools/blender/humans_jp.py 畫的）：畫出來的臉、胴丸、陣笠、盾…
  * 所有敵人圖層用同一張、同一個材質設定 → 同一個著色器程式（p1 的程式數不變）。
  * 左上角 (0, 0) 是純白：程式建的舊模型 UV 全設成 0，取樣到白色 = 只用頂點色，和以前一樣。
  */

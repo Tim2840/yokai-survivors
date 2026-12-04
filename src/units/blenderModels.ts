@@ -35,6 +35,13 @@ import tawaraUrl from '../assets/models/village/tawara.glb?inline';
 import sakuraUrl from '../assets/models/village/sakura.glb?inline';
 import pineUrl from '../assets/models/village/pine.glb?inline';
 import bambooUrl from '../assets/models/village/bamboo.glb?inline';
+import iwa0Url from '../assets/models/village/iwa0.glb?inline';
+import iwa1Url from '../assets/models/village/iwa1.glb?inline';
+import iwa2Url from '../assets/models/village/iwa2.glb?inline';
+import toriiWUrl from '../assets/models/village/torii_w.glb?inline';
+import haidenUrl from '../assets/models/village/haiden.glb?inline';
+import shinbokuUrl from '../assets/models/village/shinboku.glb?inline';
+import bambooLoUrl from '../assets/models/village/bamboo_lo.glb?inline';
 import { LAYER_MEAN } from '../art/worldMaterial';
 import monkAtlasUrl from '../assets/textures/chochin-atlas.png?inline';
 import monkGlowUrl from '../assets/textures/chochin-glow.png?inline';
@@ -230,7 +237,7 @@ export async function loadBlenderEnemyGeometry(url: string, fireColor?: string):
     out.setAttribute('position', g.getAttribute('position'));
     out.setAttribute('normal', g.getAttribute('normal'));
     out.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    // UV：敵人共用的貼圖集（enemyAtlas.ts，docs/37 7.5）；沒有 UV 的舊 .glb 全設 0（= 貼圖集左上角的純白）
+    // UV：敵人共用的貼圖集（enemyAtlas.ts，docs/37 7.8）；沒有 UV 的舊 .glb 全設 0（= 貼圖集左上角的純白）
     out.setAttribute('uv', g.getAttribute('uv') ?? new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     parts.push(out);
     g.dispose();
@@ -308,6 +315,8 @@ export async function loadBlenderProps(): Promise<{ lanternStone: THREE.BufferGe
       village[k] = (await propGeometry(url, true)).solid;
     }),
   );
+  // 參道的石燈籠（神社主題）：同一個 Blender 石燈籠，燈室用 aGlow 合併進村落的網格
+  village.tourou = (await propGeometry(stoneLanternUrl, true)).solid;
   return { lanternStone: lantern.solid, lanternGlow: lantern.glow!, fence: fence.solid, village };
 }
 
@@ -323,4 +332,11 @@ const VILLAGE_URLS: Record<string, string> = {
   sakura: sakuraUrl,
   pine: pineUrl,
   bamboo: bambooUrl,
+  iwa0: iwa0Url,
+  iwa1: iwa1Url,
+  iwa2: iwa2Url,
+  torii_w: toriiWUrl,
+  haiden: haidenUrl,
+  shinboku: shinbokuUrl,
+  bamboo_lo: bambooLoUrl,
 };

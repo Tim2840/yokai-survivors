@@ -121,6 +121,18 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/bamboo_lo.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/haiden.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/village/hokora.glb": {
       "origin": "own",
       "license": "own",
@@ -128,6 +140,24 @@
       "author": "本專案"
     },
     "models/village/ishigaki.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/iwa0.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/iwa1.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/iwa2.glb": {
       "origin": "own",
       "license": "own",
       "source": "tools/blender/build.py",
@@ -163,7 +193,19 @@
       "source": "tools/blender/build.py",
       "author": "本專案"
     },
+    "models/village/shinboku.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
     "models/village/tawara.glb": {
+      "origin": "own",
+      "license": "own",
+      "source": "tools/blender/build.py",
+      "author": "本專案"
+    },
+    "models/village/torii_w.glb": {
       "origin": "own",
       "license": "own",
       "source": "tools/blender/build.py",

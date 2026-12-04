@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>模型對照檢視</title>
+<style>html,body{margin:0;background:#141a2e;overflow:hidden}canvas{display:block}#lab{position:fixed;left:8px;top:6px;font:700 20px sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:3px 10px;border-radius:6px}</style></head>
+<body><div id="lab"></div>
+<script type="module">
+// 研究用（docs/38）：同一個光、同一個卡通材質（遊戲的 lit()），對照「現在的模型」與「研究樣本」。不進遊戲。
+// ?glb=<路徑>&kind=current|baked
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { lit } from '/src/art/materials.ts';
+const q = new URLSearchParams(location.search);
+const W = 440, H = 520;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#1b2340');
+scene.add(new THREE.HemisphereLight('#a8b8ff', '#3a2c3a', 1.4));
+const key = new THREE.DirectionalLight('#ffe2b8', 2.2); key.position.set(-2, 4, 3); scene.add(key);
+const back = new THREE.DirectionalLight('#7f9cff', 1.0); back.position.set(2, 2, -3); scene.add(back);
+const cam = new THREE.PerspectiveCamera(35, W / H, 0.05, 50);
+const loadTex = (url, srgb) => new Promise((res) => new THREE.TextureLoader().load(url, (t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; res(t); }));
+const g = await new GLTFLoader().loadAsync(q.get('glb'));
+const root = g.scene;
+let skin;
+if (q.get('kind') === 'current') skin = { map: await loadTex('/src/assets/textures/chochin-atlas.png', true), emissiveMap: await loadTex('/src/assets/textures/chochin-glow.png', true) };
+root.traverse((o) => {
+  if (!o.isMesh) return;
+  const old = o.material;
+  const p = { vertexColors: !!o.geometry.attributes.color, roughness: 0.8, emissive: '#ffffff', emissiveIntensity: 2.3 };
+  if (skin) Object.assign(p, skin); else Object.assign(p, { map: old.map, normalMap: q.get('nonormal') ? null : old.normalMap, emissiveMap: old.emissiveMap });
+  if (!p.emissiveMap) { p.emissive = '#000000'; }
+  o.material = lit(p);
+  o.frustumCulled = false;
+});
+scene.add(root);
+const mixer = new THREE.AnimationMixer(root);
+const idle = g.animations.find((c) => c.name === 'idle');
+if (idle) { mixer.clipAction(idle).play(); mixer.update(0.2); }
+let tris = 0; root.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+window.__tris = tris;
+const box = new THREE.Box3().setFromObject(root);
+const cy = (box.min.y + box.max.y) / 2;
+// 視角：yaw 0 = 正面（模型面向 +Z）
+window.__view = (label, yawDeg, pitchDeg, dist, small = false, ty = cy) => {
+  const y = THREE.MathUtils.degToRad(yawDeg), p = THREE.MathUtils.degToRad(pitchDeg);
+  cam.position.set(Math.sin(y) * Math.cos(p) * dist, ty + Math.sin(p) * dist, Math.cos(y) * Math.cos(p) * dist);
+  cam.lookAt(0, ty, 0);
+  document.getElementById('lab').textContent = label;
+  if (small) {
+    // 遊玩大小：先畫成 60 px 高左右的小圖再放大（看手機上會剩下什麼）
+    renderer.setPixelRatio(0.12);
+    renderer.render(scene, cam);
+    renderer.domElement.style.imageRendering = 'pixelated';
+    renderer.domElement.style.width = W + 'px'; renderer.domElement.style.height = H + 'px';
+  } else { renderer.setPixelRatio(1); renderer.domElement.style.imageRendering = ''; renderer.render(scene, cam); }
+};
+window.__ready = true;
+</script></body></html>
