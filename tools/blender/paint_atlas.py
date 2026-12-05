@@ -18,7 +18,7 @@ from atlas import CHOCHIN as R, SIZE, SKIN, LANTERN as LN  # noqa: E402
 # 每隻妖怪的臉：skin = 貼片底色（= 頭的頂點色，不然貼片邊緣看得出來）、虹彩的漸層、眼皮線、腮紅、嘴（None = 嘴是模型，例如河童的扁嘴）、兇一點的眉眼（赤鬼）
 STYLES = {
     'chochin': {'skin': SKIN, 'iris': [(0.0, '#1c1028'), (0.42, '#3a1a34'), (0.68, '#8a3f2a'), (0.9, '#e09238'), (1.0, '#f2b450')], 'iglow': '#ffc866', 'lid': '#24121f', 'blush': '#ff8c8c', 'blushline': '#f0606e', 'mouth': 'open', 'brow': False},
-    'kappa': {'skin': '#93c46e', 'eye': 'big', 'belly': '#e8f2c8', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
+    'kappa': {'skin': '#8db470', 'eye': 'big', 'belly': '#e8f2c8', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
     'oni': {'skin': '#d9503f', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True},
 }
 

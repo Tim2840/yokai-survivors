@@ -26,7 +26,7 @@ from lib import Builder
 from atlas import CHOCHIN as CA, rect_uv
 from chochin import tube, surf, body_bvh, patch
 
-SKIN = '#93c46e'      # 淺綠帶一點黃
+SKIN = '#8db470'      # 淺綠帶一點黃（#93c46e 在遊戲的卡通著色下變成螢光綠，轉檯圖看到的）
 HAIR = '#1f5a3c'      # 深綠
 HAIR_TEX = '#236543'  # 乘上髮束貼圖（平均約 0.88）之後約等於 HAIR
 SHELL = '#7a5230'
