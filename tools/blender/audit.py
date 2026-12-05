@@ -149,8 +149,17 @@ def audit_character(parts, spec, label='character'):
             problems.append(f'{name} 浮在臉的外面：離表面 {ys - fhi.y:.3f} 公尺')
         elif flo.y > ys + 1e-4:
             problems.append(f'{name} 整個埋在頭裡面，看不到')
-        elif ys - flo.y > RULES['feature_proud']:
-            problems.append(f'{name} 凸出臉太多：{ys - flo.y:.3f} 公尺（上限 {RULES["feature_proud"]}）')
+        else:
+            # 凸出多少：每個頂點離頭表面（最近點）多遠，取最大。2026-12-05 以前量的是「貼片中心的表面」到「整片最前面的點」，
+            # 大貼片貼在彎曲的頭上（提燈小僧第二版的大眼睛）時，內側邊緣本來就比中心靠前 7 公分，會被誤判成凸出——那是量法錯，不是五官凸出
+            proud = 0.0
+            for o in obs:
+                for p in world_verts(o):
+                    hit = head_t.find_nearest(p)
+                    if hit[0] is not None and (p - hit[0]).dot(hit[1]) > 0:
+                        proud = max(proud, (p - hit[0]).length)
+            if proud > RULES['feature_proud']:
+                problems.append(f'{name} 凸出臉太多：{proud:.3f} 公尺（上限 {RULES["feature_proud"]}）')
 
     # ── C、D：五官位置 ──
     if len(eyes) == 2:

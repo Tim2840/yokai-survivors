@@ -390,39 +390,41 @@ def decal_span(key):
 
 
 def paint_eye_v2(w, h, lit, outer_left):
-    """大黑眼＋兩顆白高光（一大一小，兩眼同一邊）＋粗短的黑眉（圓頭、微微八字＝開心）；底色＝燈籠紙"""
+    """第二版（主 session 審核，照設定圖）：深褐近黑的大圓眼（佔滿貼片寬的 84%）＋大白高光（約眼睛的 1/3）＋小高光＋粗短黑眉（離眼睛近）；底色＝燈籠紙"""
     zt, zb = decal_span('eye')
     im = paper_bg(w, h, zt, zb, lit)
     d = ImageDraw.Draw(im)
-    cx, cy, rx, ry = 0.5 * w, 0.6 * h, 0.36 * w, 0.3 * h
-    # 眼白一圈（細）讓黑眼在紅紙上跳出來
-    ellipse(d, cx, cy, rx * 1.1, ry * 1.08, fill=hexrgb('#fff6ea'))
-    iris = vgrad(w * SS, h * SS, [(0.0, '#05030a'), (0.55, '#140a1c'), (0.85, '#3a1e30'), (1.0, '#5a2e3a')])
+    rx = 0.42 * w
+    ry = rx * (LN['eye'][2] / w) / (LN['eye'][1] / h)  # 貼片和格子的長寬比不完全一樣：換算成貼到臉上之後是正圓
+    cx, cy = 0.5 * w, 0.615 * h
+    iris = vgrad(w * SS, h * SS, [(0.0, '#0c0608'), (0.6, '#1c0e10'), (0.9, '#3a2018'), (1.0, '#4a2a1e')])
     im.paste(iris, (0, 0), mask_ellipse(w * SS, h * SS, cx * SS, cy * SS, rx * SS, ry * SS))
-    ellipse(d, cx - rx * 0.3, cy - ry * 0.32, rx * 0.34, ry * 0.3, fill=(255, 255, 255, 255))
-    ellipse(d, cx + rx * 0.32, cy + ry * 0.3, rx * 0.14, ry * 0.12, fill=(255, 255, 255, 255))
-    # 粗短眉：眼睛上方，內側略低
+    ellipse(d, cx, cy, rx, ry, outline=hexrgb('#08040a'), width=max(1, int(0.012 * w)) * SS)
+    ellipse(d, cx - rx * 0.32, cy - ry * 0.34, rx * 0.34, ry * 0.34, fill=(255, 255, 255, 255))
+    ellipse(d, cx + rx * 0.36, cy + ry * 0.34, rx * 0.13, ry * 0.13, fill=(255, 255, 255, 255))
+    # 粗短眉：眼睛上緣上方一點點（眉頭略高＝開心、不兇）
     o = -1 if outer_left else 1
-    bx0, by0 = cx - o * rx * 0.5, 0.15 * h  # 內側（眉頭）略高＝開心、不兇
-    bx1, by1 = cx + o * rx * 0.55, 0.19 * h
-    d.line([bx0 * SS, by0 * SS, bx1 * SS, by1 * SS], fill=hexrgb('#140a10'), width=int(0.085 * h * SS))
+    top = cy - ry
+    bx0, by0 = cx - o * rx * 0.45, top - 0.07 * h
+    bx1, by1 = cx + o * rx * 0.5, top - 0.045 * h
+    lw = 0.075 * h
+    d.line([bx0 * SS, by0 * SS, bx1 * SS, by1 * SS], fill=hexrgb('#140a10'), width=int(lw * SS))
     for x, y in ((bx0, by0), (bx1, by1)):
-        ellipse(d, x, y, 0.0425 * h, 0.0425 * h, fill=hexrgb('#140a10'))
+        ellipse(d, x, y, lw / 2, lw / 2, fill=hexrgb('#140a10'))
     return down(im, w, h)
 
 
 def paint_mouth_v2(w, h, lit):
-    """張大的嘴（暗紅的口腔）＋上排一顆門牙＋舌根（舌頭本體是立體的，從這裡伸出來垂下）"""
+    """第二版：張得很大的嘴（佔滿貼片）＋明顯的上排門牙＋舌根（立體的舌頭從這裡出去）。貼片 2:1、格子 3:2：畫在格子裡的形狀會被橫向拉 1.33 倍"""
     zt, zb = decal_span('mouth')
     im = paper_bg(w, h, zt, zb, lit)
     d = ImageDraw.Draw(im)
-    cx, cy, mw, mh = w / 2, h * 0.46, w * 0.4, h * 0.4
-    d.ellipse([(cx - mw) * SS, (cy - mh) * SS, (cx + mw) * SS, (cy + mh) * SS], fill=hexrgb('#3a0c14'), outline=hexrgb('#1a0408'), width=3 * SS)
-    d.ellipse([(cx - mw * 0.8) * SS, (cy - mh * 0.55) * SS, (cx + mw * 0.8) * SS, (cy + mh * 0.85) * SS], fill=hexrgb('#5e1622'))
-    # 門牙：上緣中間一顆
-    d.rounded_rectangle([(cx - mw * 0.16) * SS, (cy - mh * 0.92) * SS, (cx + mw * 0.16) * SS, (cy - mh * 0.42) * SS], radius=4 * SS, fill=(255, 250, 240, 255))
-    # 舌根：下半部的粉紅（立體的舌頭從這裡出去）
-    d.ellipse([(cx - mw * 0.55) * SS, (cy + mh * 0.05) * SS, (cx + mw * 0.55) * SS, (cy + mh * 1.0) * SS], fill=hexrgb('#e0505e'))
+    cx, cy, mw, mh = w / 2, h * 0.5, w * 0.44, h * 0.44
+    d.ellipse([(cx - mw) * SS, (cy - mh) * SS, (cx + mw) * SS, (cy + mh) * SS], fill=hexrgb('#3a0c14'), outline=hexrgb('#14040a'), width=4 * SS)
+    d.ellipse([(cx - mw * 0.82) * SS, (cy - mh * 0.5) * SS, (cx + mw * 0.82) * SS, (cy + mh * 0.88) * SS], fill=hexrgb('#5e1622'))
+    d.ellipse([(cx - mw * 0.6) * SS, (cy + mh * 0.0) * SS, (cx + mw * 0.6) * SS, (cy + mh * 1.0) * SS], fill=hexrgb('#e6455a'))
+    # 門牙：上緣中間一顆，大而明顯
+    d.rounded_rectangle([(cx - mw * 0.17) * SS, (cy - mh * 0.98) * SS, (cx + mw * 0.17) * SS, (cy - mh * 0.3) * SS], radius=5 * SS, fill=(255, 250, 240, 255), outline=hexrgb('#c8b8a8'), width=2 * SS)
     return down(im, w, h)
 
 
@@ -430,15 +432,16 @@ def paint_blush_v2(w, h, lit):
     zt, zb = decal_span('blush')
     im = paper_bg(w, h, zt, zb, lit)
     W, H = w * SS, h * SS
-    m = mask_ellipse(W, H, W / 2, H / 2, W * 0.38, H * 0.32, blur=10 * SS).point(lambda v: int(v * 0.8))
-    im.paste(Image.new('RGBA', (W, H), hexrgb('#ff9aa0' if not lit else '#fff0c0') + (255,)), (0, 0), m)
+    # 第二版：明顯的圓（邊緣只柔一點點）
+    m = mask_ellipse(W, H, W / 2, H / 2, W * 0.45, H * 0.44, blur=3 * SS).point(lambda v: int(v * 0.92))
+    im.paste(Image.new('RGBA', (W, H), hexrgb('#ff8f9c' if not lit else '#ffe8b0') + (255,)), (0, 0), m)
     return down(im, w, h)
 
 
 def paint_minilantern():
     """手上的小燈籠（會發光；u = 0.75 是正面）：黃色的紙、竹骨、正面一張笑臉（^ ^ 眼＋張開的笑嘴）"""
     w, h = R['paper'][2:]
-    im = vgrad(w, h, [(0.0, '#f0a020'), (0.25, '#ffd060'), (0.5, '#fff0a8'), (0.75, '#ffd060'), (1.0, '#f0a020')])
+    im = vgrad(w, h, [(0.0, '#e88418'), (0.25, '#ffbc48'), (0.5, '#ffe08a'), (0.75, '#ffbc48'), (1.0, '#e88418')])  # 第二版：暖一點
     d = ImageDraw.Draw(im)
     for k in range(1, 8):
         yy = h * k / 8
@@ -446,12 +449,12 @@ def paint_minilantern():
     im = im.resize((w * SS, h * SS), Image.LANCZOS)
     d = ImageDraw.Draw(im)
     cx, cy = 0.75 * w, 0.5 * h
-    ink = hexrgb('#5a2a10')
+    ink = hexrgb('#3a1608')
     ex = 0.085 * w
     for sx in (-1, 1):
         x = cx + sx * 0.11 * w
-        d.arc([(x - ex) * SS, (cy - 0.18 * h) * SS, (x + ex) * SS, (cy - 0.04 * h) * SS], 200, 340, fill=ink, width=10 * SS)
-    d.chord([(cx - 0.12 * w) * SS, (cy - 0.02 * h) * SS, (cx + 0.12 * w) * SS, (cy + 0.2 * h) * SS], 0, 180, fill=hexrgb('#b8401c'), outline=ink, width=6 * SS)
+        d.arc([(x - ex) * SS, (cy - 0.18 * h) * SS, (x + ex) * SS, (cy - 0.04 * h) * SS], 200, 340, fill=ink, width=14 * SS)
+    d.chord([(cx - 0.12 * w) * SS, (cy - 0.02 * h) * SS, (cx + 0.12 * w) * SS, (cy + 0.2 * h) * SS], 0, 180, fill=hexrgb('#a0281a'), outline=ink, width=8 * SS)
     for sx in (-1, 1):
         ellipse(d, cx + sx * 0.19 * w, cy + 0.0 * h, 0.04 * w, 0.025 * h, fill=hexrgb('#ff9a60'))
     return down(im, w, h)
@@ -469,17 +472,17 @@ def paint_rope():
 def paint_patch():
     """補丁（真實顏色）：比和服淺一點的藍、邊緣一圈白色的粗縫線、角落有一點磨白"""
     w, h = R['patch'][2:]
-    im = canvas(w, h, '#4a5e98')
+    im = canvas(w, h, '#5a6680')  # 第二版：比深藏青淺一階的灰藍
     d = ImageDraw.Draw(im)
     m = 0.1
-    d.rectangle([w * m * SS, h * m * SS, w * (1 - m) * SS, h * (1 - m) * SS], outline=hexrgb('#34467e'), width=6 * SS)
+    d.rectangle([w * m * SS, h * m * SS, w * (1 - m) * SS, h * (1 - m) * SS], outline=hexrgb('#3c465e'), width=6 * SS)
     for k in range(12):
         t = (k + 0.5) / 12
         for (x0, y0, x1, y1) in (((m + (1 - 2 * m) * t) * w, m * h, None, None), ((m + (1 - 2 * m) * t) * w, (1 - m) * h, None, None),
                                  (m * w, (m + (1 - 2 * m) * t) * h, None, None), ((1 - m) * w, (m + (1 - 2 * m) * t) * h, None, None)):
             vert = x0 in (m * w, (1 - m) * w)
             dx, dy = (0, 6) if vert else (6, 0)
-            d.line([(x0 - dx) * SS, (y0 - dy) * SS, (x0 + dx) * SS, (y0 + dy) * SS], fill=hexrgb('#eef0f6'), width=4 * SS)
+            d.line([(x0 - dx) * SS, (y0 - dy) * SS, (x0 + dx) * SS, (y0 + dy) * SS], fill=hexrgb('#eef0f6'), width=7 * SS)
     a = np.asarray(down(im, w, h)).astype(np.float64)
     a[..., :3] *= (0.92 + 0.08 * noise(w, h, 5))[..., None]
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
@@ -538,7 +541,7 @@ def paint(out_dir, char='chochin'):
     glow = Image.new('RGB', (SIZE, SIZE), (0, 0, 0))
     for key, k in lit:
         x, y, w, h = R[key]
-        c = np.asarray(atlas.crop((x, y, x + w, y + h)).convert('RGB')).astype(np.float64) * k
+        c = np.asarray(atlas.crop((x, y, x + w, y + h)).convert('RGB')).astype(np.float64) * k * np.array([1.0, 0.82, 0.55])  # 暖色的光
         glow.paste(Image.fromarray(c.astype(np.uint8)), (x, y))
     glow.resize((256, 256), Image.LANCZOS).save(out / 'chochin-glow.png', optimize=True)
     return out / 'chochin-atlas.png'
