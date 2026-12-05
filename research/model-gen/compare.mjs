@@ -13,7 +13,7 @@ for (const [i, m] of models.entries()) {
   const [glb, kind] = m.split(':');
   const page = await browser.newPage({ viewport: { width: 440, height: 520 } });
   page.on('pageerror', (e) => console.error('頁面錯誤', e.message));
-  await page.goto(`http://localhost:5173/research/model-gen/viewer.html?glb=${encodeURIComponent("/" + glb.replace(/^\//, ""))}&kind=${kind}`);
+  await page.goto(`http://localhost:5173/research/model-gen/viewer.html?glb=${encodeURIComponent("/" + glb.replace(/^\//, ""))}&kind=${kind}${process.env.ATLAS ? `&atlas=${encodeURIComponent(process.env.ATLAS)}&glow=${encodeURIComponent(process.env.GLOW || '/src/assets/textures/black.png')}` : ''}`);
   await page.waitForFunction(() => window.__ready, null, { timeout: 120000 });
   console.log(glb, '三角形', await page.evaluate(() => window.__tris));
   for (const [k, v] of VIEWS.entries()) {

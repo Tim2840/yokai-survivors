@@ -229,7 +229,10 @@ def audit_joints(ob, arm, joints):
                     isl_bvh = {k: BVHTree.FromPolygons(P, [tris[ti] for ti in ts], all_triangles=True) for k, ts in by_isl.items()}
                 for i in bset:
                     d = depth_against(isl_bvh, i, P[i], pn[i]) - rest_depth[(name, i)]
-                    wv['穿入最大（公分）'] = max(wv['穿入最大（公分）'], d * 100)
+                    if d * 100 > wv['穿入最大（公分）']:
+                        wv['穿入最大（公分）'] = d * 100
+                        # 最深的那一點在哪（靜止姿勢的座標）、哪個動畫的第幾格：修的時候知道從哪裡下手
+                        wv['穿入位置'] = f'{tr.name}@{f:.0f} ({rest[i].x:.2f}, {rest[i].y:.2f}, {rest[i].z:.2f})'
     for t, m in zip(tracks, saved):
         t.mute = m
     sc.frame_set(1)
@@ -237,7 +240,9 @@ def audit_joints(ob, arm, joints):
     lo, hi = RULES['area_ratio']
     for row in rows:
         w = worst[row['關節']]
-        row.update({k: (round(v, 2) if isinstance(v, float) else v) for k, v in w.items()})
+        row.update({k: (round(v, 2) if isinstance(v, float) else v) for k, v in w.items() if k != '穿入位置'})
+        if w.get('穿入位置') and w['穿入最大（公分）'] > RULES['penetration'] * 100:
+            row['穿入位置'] = w['穿入位置']
         row['姿勢數'] = poses
         n = row['關節']
         if row['關節帶頂點'] == 0:
