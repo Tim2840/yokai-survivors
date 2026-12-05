@@ -32,6 +32,7 @@
 | **赤鬼（近戰金棒、怒氣、9 技法、模型三套）** | `docs/35-aka-oni.md`（第一版完成 v79；回歸 o1；鬼氣／雷特效待做） |
 | 關卡後段的敵人（老練的人類）、換招後失效的升級 | `docs/27-stage-ramp-dead-upgrades.md`（兩張審查卡，Q55、Q56 待回答，未實作） |
 | 技法特效重製（浮世繪、華麗、火與水的樣子）設計審查卡 | `docs/30-vfx-ukiyoe.md`（Q59 照預設；第一批火已做 D90、完整版 D91、水（河童）第 ⑪ 節：`src/art/flame.ts`、`src/render/elementFx.ts`（火與水共用）、`src/render/fireReact.ts`／`waterReact.ts`（命中與打倒）、`src/data/vfx.ts`；**新屬性要照 docs/30 第 ⑩ 節的事件表逐項做完**；**改特效要跑 `scripts/shots/vfx-catalog.mjs` 並逐格看**） |
+| **角色風格第二版（使用者設定圖的文字版：赤鬼、提燈小僧（燈籠頭）、河童；關節要自然）** | `docs/39-character-style-v2.md`（D107；**做或改玩家角色前必讀**；關節稽核 docs/29 第 4e 節） |
 | **模型驗收（數字稽核＋轉檯圖；做或改任何模型前必讀）** | `docs/29-model-acceptance.md` |
 | 引入 Blender（模型流程） | `docs/26-blender-pipeline.md`（D87 試作、**Q54 通過（D92）：主網址與測試頁都用 Blender 模型**，開發版要帶 `?model=blender`；`npm run check:main` 會擋「主網址沒內嵌 .glb」） |
 | 敵人設計、關卡變化、難度怎麼來 | `docs/22-enemy-design.md`（E-1 已完成 D70：足輕、弓手、出場配方；E-2 待開工） |
