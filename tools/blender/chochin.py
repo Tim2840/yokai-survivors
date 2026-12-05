@@ -25,21 +25,21 @@ import clay
 from lib import Builder
 from atlas import CHOCHIN as CA, LANTERN as LN, rect_uv
 
-NAVY = '#2f4280'
+NAVY = '#2b3652'  # 深藏青（設定圖是暗的藍灰；第一版的寶藍太亮，主 session 審核）
 SHORTS = '#2a2430'
 SKIN = '#ffd8bd'
 LACQUER = '#221c24'
 GOLD = '#f2c14e'
 ROPE = '#d8c08a'
 HAIRK = '#1c1418'
-TONGUE = '#e2495a'
-COLLAR = '#dfe2ea'
+TONGUE = '#e6455a'
+COLLAR = '#1c2438'  # 和服同色系的深色領（設定圖沒有白領）
 STRAP = '#c0392b'
 LAMP = '#ffcf7a'
 WHITE = '#ffffff'
 DZ = 0.015  # 整個身體抬高（草鞋的厚度）
-NECK_TOP = 0.53 + DZ  # 燈籠下蓋的底
-HEM, SHORTS_END, NECK_Z = 0.205 + DZ, 0.13 + DZ, 0.5 + DZ
+NECK_TOP = 0.47 + DZ  # 燈籠下蓋的底（第二版：身體壓矮，接近 1.5 頭身）
+HEM, SHORTS_END, NECK_Z = 0.18 + DZ, 0.115 + DZ, 0.445 + DZ
 
 BONES = ['body', 'head', 'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR']
 JOINTS = [('左肩', 'body', 'armL'), ('右肩', 'body', 'armR'), ('左手腕', 'armL', 'handL'), ('右手腕', 'armR', 'handR'),
@@ -49,11 +49,11 @@ SPEC = {'head': ['head'], 'hair': [], 'eyes': ['eye'], 'mouth': ['mouth'], 'bald
 
 
 def shoulder(sx):
-    return Vector((sx * 0.12, 0.0, 0.445 + DZ))
+    return Vector((sx * 0.125, 0.0, 0.39 + DZ))
 
 
 def hand_c(sx):
-    return Vector((sx * 0.335, -0.045, 0.3 + DZ))
+    return Vector((sx * 0.33, -0.05, 0.255 + DZ))
 
 
 def wrist(sx):
@@ -63,14 +63,16 @@ def wrist(sx):
 
 def body_sdf():
     B = sdfbody.Body()
-    B.ellipsoid((0, 0.0, 0.33 + DZ), (0.2, 0.172, 0.205), 'body', 'torso', 0.0)
-    B.ellipsoid((0, -0.03, 0.29 + DZ), (0.186, 0.165, 0.165), 'body', 'belly', 0.04)
-    B.capsule((0, 0, 0.44 + DZ), (0, 0, 0.6 + DZ), 0.072, 0.068, 'head', 'neck', 0.08)
+    # 第二版：矮胖（軀幹高 0.36 → 0.33、寬 0.2 → 0.215），圓肚子更往前
+    B.ellipsoid((0, 0.0, 0.29 + DZ), (0.215, 0.18, 0.18), 'body', 'torso', 0.0)
+    B.ellipsoid((0, -0.035, 0.26 + DZ), (0.2, 0.175, 0.15), 'body', 'belly', 0.04)
+    B.capsule((0, 0, 0.39 + DZ), (0, 0, 0.53 + DZ), 0.072, 0.068, 'head', 'neck', 0.08)
     for sx, s in ((-1, 'L'), (1, 'R')):
         B.capsule(tuple(shoulder(sx)), tuple(wrist(sx)), 0.068, 0.066, 'arm' + s, 'sleeve', 0.1)
-        B.ellipsoid(tuple(hand_c(sx)), (0.056, 0.054, 0.06), 'hand' + s, 'hand', 0.03)
-        B.ellipsoid(tuple(hand_c(sx) + Vector((-sx * 0.012, -0.045, 0.012))), (0.022, 0.025, 0.024), 'hand' + s, 'thumb', 0.02)
-        B.capsule((sx * 0.11, 0, 0.2 + DZ), (sx * 0.115, -0.005, 0.08 + DZ), 0.066, 0.062, 'leg' + s, 'leg', 0.1)
+        # 厚厚的圓手掌＋明顯的大拇指（往前、往身體內側、朝上；圓角小一點，拇指才分得出來）
+        B.ellipsoid(tuple(hand_c(sx)), (0.06, 0.058, 0.064), 'hand' + s, 'hand', 0.03)
+        B.ellipsoid(tuple(hand_c(sx) + Vector((-sx * 0.022, -0.05, 0.03))), (0.026, 0.03, 0.032), 'hand' + s, 'thumb', 0.012)
+        B.capsule((sx * 0.11, 0, 0.17 + DZ), (sx * 0.115, -0.005, 0.08 + DZ), 0.068, 0.064, 'leg' + s, 'leg', 0.1)
         B.ellipsoid((sx * 0.115, -0.035, 0.05 + DZ), (0.064, 0.09, 0.05), 'foot' + s, 'foot', 0.04)
     return B
 
@@ -78,7 +80,7 @@ def body_sdf():
 def color_of(p):
     """一整塊身體依位置上色（邊界在 clay.build 先沿平面切開，所以是乾淨的直線）"""
     ax = abs(p.x)
-    if ax > 0.17 and p.z > 0.24 + DZ:
+    if ax > 0.17 and p.z > 0.15 + DZ:  # 手臂與手（第二版手放低了：門檻用 0.24 時手的下半被歸成和服色）
         sx = 1 if p.x > 0 else -1
         d = (hand_c(sx) - shoulder(sx)).normalized()
         return SKIN if (p - wrist(sx)).dot(d) > 0 else NAVY
@@ -158,7 +160,7 @@ def lantern_head(M, b, s, cz, lit):
         r = R * math.sqrt(max(1e-4, 1 - (z / (R * SZ)) ** 2)) - (SAG if k % 2 else 0.0)
         prof.append((r, z))
     key = 'headPaperLit' if lit else 'headPaper'
-    b.uv(('cyl', lambda s_, t_: rect_uv(CA[key], s_, t_))).lathe('head', prof, (0, 0, cz), WHITE, 'head', seg=22)
+    b.uv(('cyl', lambda s_, t_: rect_uv(CA[key], s_, t_))).lathe('head', prof, (0, 0, cz), WHITE, 'head', seg=HEAD_SEG)
     rt = prof[-1][0]
     cap = GOLD if M.CUR_FORM else LACQUER
     # 上下黑蓋（木頭上漆）：蓋住紙的上下緣，邊緣一圈（化身是金邊）
@@ -180,30 +182,60 @@ def lantern_head(M, b, s, cz, lit):
     return peak + 0.08 * s, cz - ZT * s - 0.045 * s, rt
 
 
+HEAD_SEG = 22  # 燈籠紙的段數（lathe 的 seg；hug() 要知道）
+
+
+def hug(ob, s, cz, lift, back=-0.006):
+    """把貼片的頂點從「理想橢球」挪到「燈籠的外包絡」上：直向照舊是橢球（＝竹骨那一圈，紙在竹骨之間往內凹，貼片要蓋在竹骨外面），
+    橫向改成 22 段多邊形的實際半徑——貼在理想橢球上時，多邊形的平面比橢球低 4 公釐，側面看得到貼片的邊浮起來（檢視圖抓到的）；
+    第一次改成直接射到燈籠表面，竹骨的凸起從大眼睛中間穿出來（也是檢視圖抓到的）。
+    build.decal() 先建前面一層、再建後面一層（各一半頂點），浮出距離是已知的 lift／back；高度不變（稽核量的五官高度不會跑掉）。"""
+    R, SZ = LN['R'] * s, LN['SZ']
+    me = ob.data
+    half = len(me.vertices) // 2
+    inv = ob.matrix_world.inverted()
+    step = 2 * math.pi / HEAD_SEG
+    for v in me.vertices:
+        p = ob.matrix_world @ v.co
+        th = math.atan2(p.y, p.x)
+        phi = (th % step) - step / 2
+        rv = R * math.sqrt(max(1e-6, 1 - ((p.z - cz) / (R * SZ)) ** 2))
+        rp = rv * math.cos(step / 2) / math.cos(phi)
+        off = lift if v.index < half else back
+        r = rp + off
+        v.co = inv @ Vector((math.cos(th) * r, math.sin(th) * r, p.z))
+    me.update()
+    return ob
+
+
 def face(M, b, s, cz, lit):
     M.use_head(cz, LN['R'] * s, (1.0, 1.0, LN['SZ']))
+    headp = next(p for p in b.parts if p.name.split('.')[0] == 'head')
     suf = 'Lit' if lit else ''
     zc, h, w, x = LN['eye']
     for sx in (-1, 1):
-        M.decal(b, 'eye', sx * x * s, cz + zc * s, w * s, h * s, CA[('eyeR' if sx > 0 else 'eyeL') + suf], lift=0.002, n=(4, 4))
+        hug(M.decal(b, 'eye', sx * x * s, cz + zc * s, w * s, h * s, CA[('eyeR' if sx > 0 else 'eyeL') + suf], lift=0.0065, n=(6, 6)), s, cz, 0.0065)
     zc, h, w, x = LN['blush']
     for sx in (-1, 1):
-        M.decal(b, 'blush', sx * x * s, cz + zc * s, w * s, h * s, CA['blush' + suf], lift=0.0015, n=(3, 3))
+        hug(M.decal(b, 'blush', sx * x * s, cz + zc * s, w * s, h * s, CA['blush' + suf], lift=0.005, n=(4, 3)), s, cz, 0.005)
     zc, h, w, x = LN['mouth']
-    M.decal(b, 'mouth', 0.0, cz + zc * s, w * s, h * s, CA['mouth' + suf], lift=0.0015, n=(4, 3))
+    hug(M.decal(b, 'mouth', 0.0, cz + zc * s, w * s, h * s, CA['mouth' + suf], lift=0.0055, n=(6, 4)), s, cz, 0.0055)
     # 舌頭（招牌）：從嘴的下半部伸出來，貼著燈籠的下半部往下垂、過了下蓋再往前翹一點；扁的，一整塊（sdf 長出來）
+    # 第二版：粗一點、垂到胸口、尖端圓（主 session 審核：設定圖的舌頭又粗又長）
     my = M.head_y(0.0, cz + (zc - 0.02) * s)
+    capy = -(LN['R'] * s * 0.7)  # 下蓋前緣的 y（舌頭要在它前面）
+    tip_z = NECK_TOP - 0.12
     T = sdfbody.Body()
-    path = [Vector((0, my + 0.03 * s, cz + (zc - 0.015) * s)), Vector((0, my - 0.03 * s, cz + (zc - 0.05) * s)),
-            Vector((0, my - 0.045 * s, cz - 0.2 * s)), Vector((0, my - 0.05 * s, cz - 0.3 * s)), Vector((0, my - 0.07 * s, cz - 0.37 * s))]
+    path = [Vector((0, my + 0.03, cz + (zc - 0.01) * s)), Vector((0, my - 0.03, cz + (zc - 0.045) * s)),
+            Vector((0, min(my - 0.035, capy - 0.04), cz - 0.2 * s)), Vector((0, capy - 0.045, NECK_TOP - 0.02)), Vector((0, capy - 0.055, tip_z))]
     for k, (p, q) in enumerate(zip(path, path[1:])):
         for j in range(4):
             c = p + (q - p) * (j / 4)
-            T.ellipsoid(tuple(c), (0.048 * s * (1 - 0.12 * k / 3), 0.02 * s, 0.03 * s), 'tongue', 'tongue', 0.02)
-    T.ellipsoid(tuple(path[-1]), (0.042 * s, 0.022 * s, 0.035 * s), 'tongue', 'tongue', 0.02)
-    lo = Vector((-0.08, my - 0.15, cz - 0.45 * s))
-    hi = Vector((0.08, my + 0.08, cz + 0.0))
-    tg = clay.build(T, 'tongue', tuple(lo), tuple(hi), 0.006, ['tongue'], 220, iters=1, color_of=lambda c: TONGUE, uv_white=b.atlas_white, smooth_iters=0)
+            T.ellipsoid(tuple(c), (0.07 * (1 - 0.08 * k), 0.026, 0.04), 'tongue', 'tongue', 0.025)
+    T.ellipsoid(tuple(path[-1]), (0.062, 0.028, 0.05), 'tongue', 'tongue', 0.025)
+    lo = Vector((-0.11, capy - 0.15, tip_z - 0.08))
+    hi = Vector((0.11, my + 0.08, cz + 0.0))
+    tg = clay.build(T, 'tongue', tuple(lo), tuple(hi), 0.007, ['tongue'], 240, iters=1, color_of=lambda c: TONGUE, uv_white=b.atlas_white, smooth_iters=0)
     b.parts.append(tg)
     return my
 
@@ -327,7 +359,7 @@ def build(M, form=0):
     M.paint_atlas.paint(M.OUT.rsplit('/', 1)[0] + '/textures')
     b = Builder(atlas_white=rect_uv(CA['white'], 0.5, 0.5))
     saved_head = (M.HC_Z, M.HR, M.HS)
-    s = 1.0 if form == 0 else 1.12
+    s = 1.25 if form == 0 else 1.4  # 第二版：燈籠頭大一號（設定圖約 1.5 頭身）；化身再大 12%
     lit = form >= 2
     cz = NECK_TOP + (LN['ZT'] + 0.045) * s
     # ── 一整塊的身體 ──
@@ -344,16 +376,16 @@ def build(M, form=0):
     for sx in (-1, 1):
         # 交領：從後頸沿肩膀上緣繞到胸前、交叉到另一邊（x > 0 那條在上面）；肩膀上從上往下射、胸前從前往後射
         ctrl = [(sx * 0.03, 0.085, None), (sx * 0.085, 0.045, None), (sx * 0.095, -0.03, None), (sx * 0.07, -0.085, None)]
-        pts = [surf(bvh, Vector((x, y, 0.75)), down, 0.009)[0] for x, y, _ in ctrl]
+        pts = [surf(bvh, Vector((x, y, 0.75)), down, 0.009)[0] for x, y, _ in ctrl]  # 從上往下射（燈籠頭不在這個 BVH 裡）
         for k in range(1, 6):
             t = k / 5
             x = sx * (0.06 - 0.075 * t)  # 停在交叉點稍過一點：兩條合起來是 V（第一版延伸太多，看起來是 X）
             z = NECK_Z - 0.03 - 0.12 * t
             pts.append(surf(torso, Vector((x, -0.5, z)), Vector((0, 1, 0)), 0.009 + (0.005 if sx > 0 else 0.0))[0])
         tube(b, 'collar', pts, 0.016, COLLAR, 'body', seg=5)
-    patch(b, torso, 'patch', (-0.6, -1, 0), 0.3 + DZ, 0.085, 0.2, 'body')
-    patch(b, torso, 'patch', (0.7, 1, 0), 0.36 + DZ, 0.1, -0.15, 'body')
-    belt = ring_on_body(torso, 0.255 + DZ, 0.012, n=20)
+    patch(b, torso, 'patch', (-0.6, -1, 0), 0.28 + DZ, 0.09, 0.2, 'body')
+    patch(b, torso, 'patch', (0.7, 1, 0), 0.32 + DZ, 0.1, -0.15, 'body')
+    belt = ring_on_body(torso, 0.225 + DZ, 0.012, n=20)
     tube(b, 'belt', belt, 0.021, ROPE, 'body', seg=6, uv=CA['rope'], closed=True)
     back = max(belt, key=lambda p: p.y)
     for sx in (-1, 1):
@@ -380,13 +412,15 @@ def build(M, form=0):
         tube(b, 'strap', strap, 0.011, STRAP, bone, seg=5)
     # ── 右手的小燈籠（有笑臉、會發光）──
     hc = hand_c(1)
-    lc = Vector((hc.x + 0.06, hc.y - 0.02, 0.165 + DZ))
-    lr, lh = 0.072, 0.085
-    grip = [hc + Vector((-0.01, 0.0, 0.03)), hc + Vector((0.02, -0.01, -0.02)), lc + Vector((0, 0, lh + 0.05))]
-    tube(b, 'lampstring', grip, 0.009, ROPE, 'lantern', seg=5, uv=CA['rope'])
+    # 第二版：大一點（笑臉在遊戲距離要看得出來）；提把是一道拱，上端穿過手掌＝握住
+    lr, lh = 0.088, 0.1
+    lc = Vector((hc.x + 0.07, hc.y - 0.03, hc.z - 0.05 - lh))
+    top_l = lc + Vector((0, 0, lh + 0.01))
+    grip = [top_l + Vector((-0.035, 0, 0)), hc + Vector((-0.012, -0.005, -0.015)), hc + Vector((0.025, -0.01, 0.0)), top_l + Vector((0.035, 0, 0))]
+    tube(b, 'lampstring', grip, 0.011, LACQUER, 'lantern', seg=5)
     b.uv(('cyl', lambda s_, t_: rect_uv(CA['paper'], s_, t_))).sphere('lamp', lr, tuple(lc), WHITE, 'lantern', scale=(1, 1, lh / lr), seg=16, rings=10)  # u = 0.75 = 正面（-Y）
-    b.cone('lampcap', 0.045, 0.04, 0.03, tuple(lc + Vector((0, 0, lh - 0.005))), LACQUER, 'lantern', seg=12)
-    b.cone('lampcapb', 0.04, 0.045, 0.03, tuple(lc + Vector((0, 0, -lh + 0.005))), LACQUER, 'lantern', seg=12)
+    b.cone('lampcap', 0.055, 0.048, 0.03, tuple(lc + Vector((0, 0, lh - 0.005))), LACQUER, 'lantern', seg=12)
+    b.cone('lampcapb', 0.048, 0.055, 0.03, tuple(lc + Vector((0, 0, -lh + 0.005))), LACQUER, 'lantern', seg=12)
     g = Builder()
     if form >= 1:
         # 化身一：背後的金色家紋牌、下蓋兩側的金流蘇
@@ -395,13 +429,14 @@ def build(M, form=0):
         for sx in (-1, 1):
             r0 = rt * 0.98
             top_ = Vector((sx * r0, 0.0, capb + 0.02))
-            tube(b, 'tassel', [top_, top_ + Vector((sx * 0.01, 0, -0.09)), top_ + Vector((sx * 0.012, 0, -0.15))], 0.011, GOLD, 'head', seg=5, rs=[0.8, 1.0, 1.6])
-            b.sphere('tasselball', 0.022, tuple(top_ + Vector((sx * 0.006, 0, -0.03))), GOLD, 'head', seg=6, rings=5)
+            # 流蘇（第二版放大：第一版太小，像肩上兩顆金點）：繩頭的結＋往下散開的一束
+            tube(b, 'tassel', [top_, top_ + Vector((sx * 0.01, 0, -0.07)), top_ + Vector((sx * 0.012, 0, -0.17)), top_ + Vector((sx * 0.013, 0, -0.26))], 0.016, GOLD, 'head', seg=6, rs=[0.7, 0.9, 1.5, 2.0])
+            b.sphere('tasselball', 0.034, tuple(top_ + Vector((sx * 0.008, 0, -0.06))), GOLD, 'head', seg=7, rings=5)
     if form >= 2:
         # 化身二：身邊兩盞漂浮的小燈籠（發光；腰的高度，不擋臉）
         for sx in (-1, 1):
             c = Vector((sx * 0.62, 0.14, 0.42))
-            g.sphere('floatlamp', 0.07, tuple(c), LAMP, 'body', scale=(1, 1, 1.2), seg=10, rings=7)
+            g.sphere('floatlamp', 0.07, tuple(c), LAMP, 'body', scale=(1, 1, 1.2), seg=10, rings=6)
             b.cone('floatcap', 0.04, 0.035, 0.022, tuple(c + Vector((0, 0, 0.088))), LACQUER, 'body', seg=10)
             b.cone('floatcapb', 0.035, 0.04, 0.022, tuple(c + Vector((0, 0, -0.088))), LACQUER, 'body', seg=10)
     tri = {}
@@ -419,15 +454,15 @@ def build(M, form=0):
     tz = cz + (LN['mouth'][0] - 0.03) * s
     arm = lib.make_armature('MonkRig', {
         'root': ((0, 0, 0), (0, 0, 0.12), None),
-        'body': ((0, 0, 0.15 + DZ), (0, 0, 0.45 + DZ), 'root'),
-        'head': ((0, 0, 0.48 + DZ), (0, 0, cz + 0.2), 'body'),
+        'body': ((0, 0, 0.13 + DZ), (0, 0, 0.4 + DZ), 'root'),
+        'head': ((0, 0, 0.43 + DZ), (0, 0, cz + 0.2), 'body'),
         'tongue': ((0, -LN['R'] * s, tz), (0, -LN['R'] * s - 0.05, tz - 0.3 * s), 'head'),
         'armL': (tuple(shoulder(-1)), tuple(shoulder(-1) + Vector((0, 0, 0.15))), 'body'),
         'armR': (tuple(shoulder(1)), tuple(shoulder(1) + Vector((0, 0, 0.15))), 'body'),
         'handL': (tuple(wrist(-1)), tuple(wrist(-1) + Vector((0, 0, 0.12))), 'armL'),
         'handR': (tuple(wrist(1)), tuple(wrist(1) + Vector((0, 0, 0.12))), 'armR'),
-        'legL': ((-0.11, 0, 0.2 + DZ), (-0.11, 0, 0.32 + DZ), 'root'),
-        'legR': ((0.11, 0, 0.2 + DZ), (0.11, 0, 0.32 + DZ), 'root'),
+        'legL': ((-0.11, 0, 0.17 + DZ), (-0.11, 0, 0.29 + DZ), 'root'),
+        'legR': ((0.11, 0, 0.17 + DZ), (0.11, 0, 0.29 + DZ), 'root'),
         'footL': ((-0.115, 0, 0.085 + DZ), (-0.115, 0, 0.19 + DZ), 'legL'),
         'footR': ((0.115, 0, 0.085 + DZ), (0.115, 0, 0.19 + DZ), 'legR'),
         'lantern': (tuple(hc + Vector((0, 0, 0.02))), tuple(hc + Vector((0, 0, 0.17))), 'handR'),
