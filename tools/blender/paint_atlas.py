@@ -295,7 +295,12 @@ def paint_curls():
             r = np.hypot(((x - cx + w / 2) % w) - w / 2, y - cy)
             ang = np.arctan2(y - cy, x - cx)
             arc = (np.abs(r - cs * 0.36) < 1.6) & (ang > -0.3) & (ang < 2.6)
-            a = np.where(arc, 0.66, a)
+            a = np.where(arc, 0.62, a)
+            # 渦（階段 C）：外弧裡面再一小段反向的內弧＋中心一點，像渦卷的捲毛；外弧外側一道亮邊（立體）
+            arc2 = (np.abs(r - cs * 0.18) < 1.3) & (ang > 2.4) | (np.abs(r - cs * 0.18) < 1.3) & (ang < -0.5)
+            a = np.where(arc2, 0.7, a)
+            a = np.where(r < 2.2, 0.66, a)
+            a = np.where((np.abs(r - cs * 0.36 - 3.2) < 1.2) & (ang > -0.3) & (ang < 2.6), 1.0, a)
     return to_img(np.clip(a - 0.04 * noise(w, h, 3), 0, 1))
 
 
