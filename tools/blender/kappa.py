@@ -207,7 +207,7 @@ def build(M, form=0):
         rot = Vector((0, 0, 1)).rotation_difference(nrm).to_euler()
         b.sphere('scute', 0.064, tuple(p), SHELL_L, 'body', scale=(1.0, 1.0, 0.42), rot=tuple(rot), seg=6, rings=4)  # 圓圓凸起的甲片（第一版是六角錐）
     # ── 肚子（白綠，貼片）＋左手的小黃瓜 ──
-    patch(b, torso, 'belly', (0, -1, 0), 0.33 + DZ, 0.32, 0.0, 'body', rect=CA['patch'], aspect=1.1, N=6, lift=0.005)  # 大貼片貼在彎曲的肚子上：格子要密、浮出要夠（第一版 5 格、2 公釐，和身體互相穿插成白色條紋）
+    patch(b, torso, 'belly', (0, -1, 0), 0.33 + DZ, 0.27, 0.0, 'body', rect=CA['patch'], aspect=1.12, N=6, lift=0.008)  # 大貼片貼在彎曲的肚子上：格子要密、浮出要夠（第一版 5 格、2 公釐，和身體互相穿插成白色條紋）
     hc = hand_c(-1)
     C = sdfbody.Body()
     # 小黃瓜（第二版放大一倍：設定圖幾乎和前臂一樣長）
