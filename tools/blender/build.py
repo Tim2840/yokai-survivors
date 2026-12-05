@@ -501,7 +501,9 @@ O_CLUB = '#5a4a3e'
 O_STUD = '#c9c2b0'
 O_MARK = '#ffcf5a'
 O_DRUM = '#ff8a3a'
-ONI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'loose_ok': ['drum', 'drumring'], 'max_tris': 12000}  # 暫定：階段 C 第三批（赤鬼）降到 PLAYER_MAX_TRIS；改前 8676～11540
+O_OBI = '#7a5a3a'  # 腰上的粗繩
+O_IRON = '#3c3a40'  # 金棒的鐵箍
+ONI_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'loose_ok': ['drum', 'drumring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第三批：改前 8676／9252／11540（暫定上限 12000）
 
 
 def oni_hairline(x, y):
@@ -518,21 +520,26 @@ def build_oni(form=0):
     b = Builder(atlas_white=rect_uv(CA['white'], 0.5, 0.5))
     cyl = lambda key: ('cyl', lambda s_, t_: rect_uv(CA[key], s_, t_))  # noqa: E731
     # 身體：寬一點、胸前淺一點的紅
-    b.sphere('torso', 0.33, (0, 0, 0.42), O_SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=28, rings=18)
-    b.sphere('chest', 0.24, (0, -0.11, 0.48), O_SKIN_D, 'body', scale=(1.0, 0.7, 0.8), seg=20, rings=12)
+    b.sphere('torso', 0.33, (0, 0, 0.42), O_SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=24, rings=16)
+    b.sphere('chest', 0.24, (0, -0.11, 0.48), O_SKIN_D, 'body', scale=(1.0, 0.7, 0.8), seg=16, rings=10)
     # 虎皮腰布：腰下一圈黃底、三條深色條紋
     # 虎皮（第二版）：條紋畫在貼圖上（第一版是幾顆深色球，近看像斑點）
-    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(1.14, 1.0, 0.52), seg=28, rings=14)
-    b.sphere('neck', 0.14, (0, 0, 0.66), O_SKIN, 'body', seg=12, rings=8)
+    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(1.14, 1.0, 0.52), seg=24, rings=10)
+    # 和風配件（docs/37 7.12）：虎皮腰布上緣一條粗繩腰帶＋前面的結與兩條垂繩
+    b.torus('obi', 0.335, 0.026, (0, 0, 0.45), O_OBI, 'body', seg=24, tube=4, scale=(1.1, 0.97, 1))
+    b.sphere('obiknot', 0.05, (0, -0.325, 0.45), O_OBI, 'body', scale=(1.3, 0.8, 1), seg=8, rings=5)
+    for sx in (-1, 1):
+        b.box('obitail', (0.025, 0.02, 0.14), (sx * 0.035, -0.33, 0.38), O_OBI, 'body', rot=(0.1, 0, sx * 0.18))
+    b.sphere('neck', 0.14, (0, 0, 0.66), O_SKIN, 'body', seg=10, rings=6)
     # 手：左手握拳垂著、右手往上扛金棒
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
         sh = Vector((sx * 0.3, 0, 0.56))
         hand = Vector((sx * 0.46, -0.04, 0.36)) if sx < 0 else Vector((0.52, -0.12, 0.54))
-        rod(b, 'arm', sh, hand, 0.085, 0.07, O_SKIN, bone, seg=12)
-        b.sphere('hand', 0.09, tuple(hand), O_SKIN, bone, seg=12, rings=8)
+        rod(b, 'arm', sh, hand, 0.085, 0.07, O_SKIN, bone, seg=10)
+        b.sphere('hand', 0.09, tuple(hand), O_SKIN, bone, seg=10, rings=7)
         if form:
             # 化身：金手環
-            b.torus('bangle', 0.08, 0.022, tuple(sh + (hand - sh) * 0.7), GOLD, bone, rot=(0.3, 0, 0), seg=16, tube=6)
+            b.torus('bangle', 0.08, 0.022, tuple(sh + (hand - sh) * 0.7), GOLD, bone, rot=(0.3, 0, 0), seg=12, tube=4)
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
     # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）
     c0, c1 = Vector((0.52, -0.12, 0.54)), Vector((0.66, 0.42, 1.22))
@@ -550,39 +557,45 @@ def build_oni(form=0):
         for k in range(6):
             a = k / 6 * math.pi * 2 + r * 0.5
             pt = ctr + (ax * math.cos(a) + ay * math.sin(a)) * rad
-            b.sphere('stud', 0.026, tuple(pt), O_STUD, 'armR', seg=8, rings=6)
+            b.sphere('stud', 0.026, tuple(pt), O_STUD, 'armR', seg=6, rings=4)
+    for t in (0.72, 0.9):  # 金棒的鐵箍（兩圈深色鐵帶，一般就有；化身再加金箍）
+        b.torus('ironband', 0.05 + 0.05 * t + 0.008, 0.014, tuple(c0 + d * t), O_IRON, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=14, tube=4)
     if form:
-        b.torus('clubband', 0.085, 0.02, tuple(c0 + d * 0.45), GOLD, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=16, tube=6)
+        b.torus('clubband', 0.085, 0.02, tuple(c0 + d * 0.45), GOLD, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=14, tube=4)
     # 腳：短腿＋大腳
     for sx, bone in ((-1, 'legL'), (1, 'legR')):
-        rod(b, 'leg', (sx * 0.15, 0, 0.22), (sx * 0.15, -0.02, 0.08), 0.095, 0.085, O_SKIN, bone, seg=12)
-        b.sphere('foot', 0.13, (sx * 0.15, -0.08, 0.06), O_SKIN_D, bone, scale=(1.0, 1.4, 0.5), seg=14, rings=8)
+        rod(b, 'leg', (sx * 0.15, 0, 0.22), (sx * 0.15, -0.02, 0.08), 0.095, 0.085, O_SKIN, bone, seg=10)
+        b.sphere('foot', 0.13, (sx * 0.15, -0.08, 0.06), O_SKIN_D, bone, scale=(1.0, 1.4, 0.5), seg=10, rings=6)
     # 頭：同一套臉的規則；嘴是咧開的小嘴＋兩顆小獠牙
-    b.sphere('head', HR, (0, 0, HC_Z), O_SKIN, 'head', scale=HS, seg=32, rings=20)
+    b.sphere('head', HR, (0, 0, HC_Z), O_SKIN, 'head', scale=HS, seg=24, rings=16)  # 32×20 → 24×16（減面，同提燈小僧）
     b.uv(cyl('hair'))
-    hair_shell(b, 'hair', oni_hairline, O_HAIR_TEX)
+    hair_shell(b, 'hair', oni_hairline, O_HAIR_TEX, seg=(44, 28))
     # 第二版（docs/37 第二批）：眼睛（粗眉、金色虹彩）、腮紅、咧開的嘴＋兩顆小獠牙都是畫出來的
     for sx in (-1, 1):
-        decal(b, 'eye', sx * 0.14, 0.9, EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002)
-        decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001)
+        decal(b, 'eye', sx * 0.14, 0.9, EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002, n=(4, 4))
+        decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001, n=(3, 3))
     decal(b, 'mouth', 0.0, 0.738, 0.1, 0.064, CA['mouth'], n=(5, 4))
     # 角：從頭髮上方長出來（底部埋進頭裡、圓頭不尖）；化身一更長、稍微往外彎
     hl = 0.2 if not form else 0.28
     for sx in (-1, 1):
         hx, hy = sx * 0.17, -0.08
         hz = HC_Z + HR * HS[2] * 0.72
-        b.lathe('horn', [(0.0, 0.0), (0.075, 0.0), (0.065, hl * 0.5), (0.04, hl * 0.85), (0.0, hl)], (hx, hy, hz), O_HORN, 'head', seg=16, rot=(0, sx * (0.28 if not form else 0.38), 0))
+        b.lathe('horn', [(0.0, 0.0), (0.075, 0.0), (0.065, hl * 0.5), (0.04, hl * 0.85), (0.0, hl)], (hx, hy, hz), (O_HORN, '#f2c14e') if form else O_HORN, 'head', seg=12, rot=(0, sx * (0.28 if not form else 0.38), 0))
     g = Builder()
     if form >= 2:
         # 鬼神：腰上一條發光的金色注連繩（胸前三顆發光點在轉檯圖上看起來像斑點，改成繩）
-        g.torus('belt', 0.35, 0.04, (0, 0, 0.36), O_MARK, 'body', scale=(1.1, 0.96, 1), seg=40, tube=8)
+        g.torus('belt', 0.35, 0.04, (0, 0, 0.36), O_MARK, 'body', scale=(1.1, 0.96, 1), seg=28, tube=5)
         # 背後一圈雷鼓（不接觸身體，像風神雷神的鼓環）
-        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=40, tube=8)
+        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=32, tube=5)
         for k in range(6):
             a = k / 6 * math.pi * 2
-            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=12, rings=8)
+            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=8, rings=6)
     audit.run(b.parts + g.parts, ONI_SPEC, '赤鬼' + ('' if not form else f'（化身{form}）'))
+    humans_jp.tri_report(b)
+    humans_jp.tri_report(g)
+    bake.shade_face(b.parts, {'head', 'eye', 'blush', 'mouth'}, HC_Z, HR)  # 臉的暖色陰影（docs/37 7.9）
     body = b.join('AkaOni')
+    bake.bake_ao(body)  # 接縫的接觸陰影（腰帶、腰布、手環、角根、頭髮邊）
     objs = [body]
     glowobj = None
     if g.parts:
@@ -614,7 +627,7 @@ def build_oni(form=0):
         'armR': {1: {'rot': (0, 0, 0)}, 25: {'rot': (-0.06, 0, 0)}, 49: {'rot': (0, 0, 0)}},
     })
     lib.export_glb(OUT + '/aka-oni' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
-    return sum(len(o.data.polygons) for o in objs)
+    return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形
 
 
 # ── 人類敵人共用的小工具（造型本身在 tools/blender/humans_jp.py，docs/37 7.8）：頭的大小、膚色、髮際線、裹頭的邊緣、匯出 ──
