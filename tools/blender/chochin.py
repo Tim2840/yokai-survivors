@@ -80,13 +80,16 @@ def body_sdf():
 def color_of(p):
     """一整塊身體依位置上色（邊界在 clay.build 先沿平面切開，所以是乾淨的直線）"""
     ax = abs(p.x)
-    if ax > 0.17 and p.z > 0.15 + DZ:  # 手臂與手（第二版手放低了：門檻用 0.24 時手的下半被歸成和服色）
-        sx = 1 if p.x > 0 else -1
-        d = (hand_c(sx) - shoulder(sx)).normalized()
+    sx = 1 if p.x > 0 else -1
+    a, h = shoulder(sx), hand_c(sx)
+    d = (h - a).normalized()
+    t = max(0.0, min((p - a).dot(d), (h - a).length))
+    # 手臂與手：只看離手臂軸線近的面（第一版用「|x| > 0.17」當手臂，矮胖的版本軀幹側面、褲子也被歸成手臂 → 下襬側面變鋸齒）
+    if (p - (a + d * t)).length < 0.1 and (p - a).dot(d) > 0.02:
         return SKIN if (p - wrist(sx)).dot(d) > 0 else NAVY
     if p.z > NECK_Z and ax < 0.13:
         return SKIN
-    if p.z < SHORTS_END and ax > 0.045:
+    if p.z < SHORTS_END:  # 褲管以下是腿（第一版多一個 |x| > 0.045 的條件：沒有切線，胯下出現黑色尖角）
         return SKIN
     if p.z < HEM:
         return SHORTS
@@ -94,9 +97,10 @@ def color_of(p):
 
 
 def cuts():
-    out = [((0, 0, HEM), (0, 0, 1), lambda c: abs(c.z - HEM) < 0.04 and abs(c.x) < 0.3),
-           ((0, 0, SHORTS_END), (0, 0, 1), lambda c: abs(c.z - SHORTS_END) < 0.04 and abs(c.x) > 0.03),
-           ((0, 0, NECK_Z), (0, 0, 1), lambda c: abs(c.z - NECK_Z) < 0.04 and abs(c.x) < 0.12)]
+    # 選取範圍要比三角形大：矮胖的版本下襬附近的三角形比較大，中心落在範圍外就沒被切到 → 依面中心上色變成鋸齒（關節特寫圖抓到的）
+    out = [((0, 0, HEM), (0, 0, 1), lambda c: abs(c.z - HEM) < 0.08 and abs(c.x) < 0.3),
+           ((0, 0, SHORTS_END), (0, 0, 1), lambda c: abs(c.z - SHORTS_END) < 0.06),
+           ((0, 0, NECK_Z), (0, 0, 1), lambda c: abs(c.z - NECK_Z) < 0.06 and abs(c.x) < 0.12)]
     for sx in (-1, 1):
         w = wrist(sx)
         d = (hand_c(sx) - shoulder(sx)).normalized()
