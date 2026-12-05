@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from atlas import CHOCHIN as R, SIZE, SKIN  # noqa: E402
+from atlas import CHOCHIN as R, SIZE, SKIN, LANTERN as LN  # noqa: E402
 
 # 每隻妖怪的臉：skin = 貼片底色（= 頭的頂點色，不然貼片邊緣看得出來）、虹彩的漸層、眼皮線、腮紅、嘴（None = 嘴是模型，例如河童的扁嘴）、兇一點的眉眼（赤鬼）
 STYLES = {
@@ -346,6 +346,170 @@ def paint_paper():
     return down(im, w, h)
 
 
+# ── 提燈小僧第二版（docs/39 第 2 節）：紅紙燈籠的頭、畫在紙上的臉、手上的笑臉小燈籠、麻繩、補丁、家紋 ──
+# 紙的顏色只看高度（zn：除以頭的大小，0 = 燈籠中心）：燈籠頭那一格與臉上的貼片用同一個函式畫，貼片的邊緣看不出來
+PAPER = {False: [(-0.22, '#a8222a'), (-0.12, '#cf3434'), (0.0, '#e2473c'), (0.12, '#cf3434'), (0.22, '#a01f28')],
+         True: [(-0.22, '#c8321e'), (-0.12, '#f05a2c'), (0.0, '#ff9a4a'), (0.12, '#f05a2c'), (0.22, '#c02e1c')]}  # 發光的紅燈籠：仍然是紅橘色（第一版太淡，發光後變粉橘）
+RIB_DARK = {False: '#6e1418', True: '#a8401c'}
+RIB_HI = {False: '#ee7a62', True: '#fff0b0'}
+
+
+def paper_rows(h, zn_top, zn_bot, lit):
+    """h 列的紙（RGB float，0～255）：第 0 列 = zn_top；竹骨＝一條暗線＋下面一條亮線（光從上面來，竹骨是凸的）"""
+    zn = np.linspace(zn_top, zn_bot, h)
+    st = PAPER[lit]
+    col = np.stack([np.interp(zn, [a for a, _ in st], [hexrgb(c)[k] for _, c in st]) for k in range(3)], 1)
+    dz = abs(zn_bot - zn_top) / h  # 一列多高
+    ribs = np.arange(-LN['ZT'], LN['ZT'] + 1e-6, LN['RIB'])
+    d = np.min(np.abs(zn[:, None] - ribs[None, :]), 1)
+    below = zn[:, None] - ribs[None, :]
+    dark = np.exp(-(d / max(0.0016, dz * 0.9)) ** 2)
+    hi = np.exp(-((np.min(np.where(below < 0, -below, 9), 1) - 0.0045) / max(0.0018, dz)) ** 2)
+    for k in range(3):
+        col[:, k] = col[:, k] * (1 - 0.75 * dark) + hexrgb(RIB_DARK[lit])[k] * 0.75 * dark
+        col[:, k] = col[:, k] * (1 - 0.35 * hi) + hexrgb(RIB_HI[lit])[k] * 0.35 * hi
+    return col
+
+
+def paper_bg(w, h, zn_top, zn_bot, lit, ss=SS):
+    rows = paper_rows(h * ss, zn_top, zn_bot, lit)
+    a = np.repeat(rows[:, None, :], w * ss, 1)
+    # 紙的纖維：很淡的直向紋（和燈籠頭同一個週期，不會在貼片邊緣斷掉太明顯）
+    return Image.fromarray(np.concatenate([np.clip(a, 0, 255), np.full((h * ss, w * ss, 1), 255.0)], 2).astype(np.uint8), 'RGBA')
+
+
+def paint_head_paper(lit):
+    w, h = R['headPaper'][2:]
+    zt = LN['ZT']
+    return down(paper_bg(w, h, zt, -zt, lit), w, h)
+
+
+def decal_span(key):
+    zc, hh = LN[key][0], LN[key][1]
+    return zc + hh / 2, zc - hh / 2
+
+
+def paint_eye_v2(w, h, lit, outer_left):
+    """大黑眼＋兩顆白高光（一大一小，兩眼同一邊）＋粗短的黑眉（圓頭、微微八字＝開心）；底色＝燈籠紙"""
+    zt, zb = decal_span('eye')
+    im = paper_bg(w, h, zt, zb, lit)
+    d = ImageDraw.Draw(im)
+    cx, cy, rx, ry = 0.5 * w, 0.6 * h, 0.36 * w, 0.3 * h
+    # 眼白一圈（細）讓黑眼在紅紙上跳出來
+    ellipse(d, cx, cy, rx * 1.1, ry * 1.08, fill=hexrgb('#fff6ea'))
+    iris = vgrad(w * SS, h * SS, [(0.0, '#05030a'), (0.55, '#140a1c'), (0.85, '#3a1e30'), (1.0, '#5a2e3a')])
+    im.paste(iris, (0, 0), mask_ellipse(w * SS, h * SS, cx * SS, cy * SS, rx * SS, ry * SS))
+    ellipse(d, cx - rx * 0.3, cy - ry * 0.32, rx * 0.34, ry * 0.3, fill=(255, 255, 255, 255))
+    ellipse(d, cx + rx * 0.32, cy + ry * 0.3, rx * 0.14, ry * 0.12, fill=(255, 255, 255, 255))
+    # 粗短眉：眼睛上方，內側略低
+    o = -1 if outer_left else 1
+    bx0, by0 = cx - o * rx * 0.5, 0.15 * h  # 內側（眉頭）略高＝開心、不兇
+    bx1, by1 = cx + o * rx * 0.55, 0.19 * h
+    d.line([bx0 * SS, by0 * SS, bx1 * SS, by1 * SS], fill=hexrgb('#140a10'), width=int(0.085 * h * SS))
+    for x, y in ((bx0, by0), (bx1, by1)):
+        ellipse(d, x, y, 0.0425 * h, 0.0425 * h, fill=hexrgb('#140a10'))
+    return down(im, w, h)
+
+
+def paint_mouth_v2(w, h, lit):
+    """張大的嘴（暗紅的口腔）＋上排一顆門牙＋舌根（舌頭本體是立體的，從這裡伸出來垂下）"""
+    zt, zb = decal_span('mouth')
+    im = paper_bg(w, h, zt, zb, lit)
+    d = ImageDraw.Draw(im)
+    cx, cy, mw, mh = w / 2, h * 0.46, w * 0.4, h * 0.4
+    d.ellipse([(cx - mw) * SS, (cy - mh) * SS, (cx + mw) * SS, (cy + mh) * SS], fill=hexrgb('#3a0c14'), outline=hexrgb('#1a0408'), width=3 * SS)
+    d.ellipse([(cx - mw * 0.8) * SS, (cy - mh * 0.55) * SS, (cx + mw * 0.8) * SS, (cy + mh * 0.85) * SS], fill=hexrgb('#5e1622'))
+    # 門牙：上緣中間一顆
+    d.rounded_rectangle([(cx - mw * 0.16) * SS, (cy - mh * 0.92) * SS, (cx + mw * 0.16) * SS, (cy - mh * 0.42) * SS], radius=4 * SS, fill=(255, 250, 240, 255))
+    # 舌根：下半部的粉紅（立體的舌頭從這裡出去）
+    d.ellipse([(cx - mw * 0.55) * SS, (cy + mh * 0.05) * SS, (cx + mw * 0.55) * SS, (cy + mh * 1.0) * SS], fill=hexrgb('#e0505e'))
+    return down(im, w, h)
+
+
+def paint_blush_v2(w, h, lit):
+    zt, zb = decal_span('blush')
+    im = paper_bg(w, h, zt, zb, lit)
+    W, H = w * SS, h * SS
+    m = mask_ellipse(W, H, W / 2, H / 2, W * 0.38, H * 0.32, blur=10 * SS).point(lambda v: int(v * 0.8))
+    im.paste(Image.new('RGBA', (W, H), hexrgb('#ff9aa0' if not lit else '#fff0c0') + (255,)), (0, 0), m)
+    return down(im, w, h)
+
+
+def paint_minilantern():
+    """手上的小燈籠（會發光；u = 0.75 是正面）：黃色的紙、竹骨、正面一張笑臉（^ ^ 眼＋張開的笑嘴）"""
+    w, h = R['paper'][2:]
+    im = vgrad(w, h, [(0.0, '#f0a020'), (0.25, '#ffd060'), (0.5, '#fff0a8'), (0.75, '#ffd060'), (1.0, '#f0a020')])
+    d = ImageDraw.Draw(im)
+    for k in range(1, 8):
+        yy = h * k / 8
+        d.line([0, yy, w, yy], fill=hexrgb('#c87818') + (255,), width=3)
+    im = im.resize((w * SS, h * SS), Image.LANCZOS)
+    d = ImageDraw.Draw(im)
+    cx, cy = 0.75 * w, 0.5 * h
+    ink = hexrgb('#5a2a10')
+    ex = 0.085 * w
+    for sx in (-1, 1):
+        x = cx + sx * 0.11 * w
+        d.arc([(x - ex) * SS, (cy - 0.18 * h) * SS, (x + ex) * SS, (cy - 0.04 * h) * SS], 200, 340, fill=ink, width=10 * SS)
+    d.chord([(cx - 0.12 * w) * SS, (cy - 0.02 * h) * SS, (cx + 0.12 * w) * SS, (cy + 0.2 * h) * SS], 0, 180, fill=hexrgb('#b8401c'), outline=ink, width=6 * SS)
+    for sx in (-1, 1):
+        ellipse(d, cx + sx * 0.19 * w, cy + 0.0 * h, 0.04 * w, 0.025 * h, fill=hexrgb('#ff9a60'))
+    return down(im, w, h)
+
+
+def paint_rope():
+    """麻繩：斜向的股（一股中間亮、兩邊暗），乘在頂點色上"""
+    w, h = R['rope'][2:]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float64)
+    u = ((x * 32 / w + y * 3 / h) % 1)
+    a = 0.72 + 0.28 * np.sin(u * math.pi) - 0.05 * noise(w, h, 6)
+    return to_img(np.clip(a, 0, 1))
+
+
+def paint_patch():
+    """補丁（真實顏色）：比和服淺一點的藍、邊緣一圈白色的粗縫線、角落有一點磨白"""
+    w, h = R['patch'][2:]
+    im = canvas(w, h, '#4a5e98')
+    d = ImageDraw.Draw(im)
+    m = 0.1
+    d.rectangle([w * m * SS, h * m * SS, w * (1 - m) * SS, h * (1 - m) * SS], outline=hexrgb('#34467e'), width=6 * SS)
+    for k in range(12):
+        t = (k + 0.5) / 12
+        for (x0, y0, x1, y1) in (((m + (1 - 2 * m) * t) * w, m * h, None, None), ((m + (1 - 2 * m) * t) * w, (1 - m) * h, None, None),
+                                 (m * w, (m + (1 - 2 * m) * t) * h, None, None), ((1 - m) * w, (m + (1 - 2 * m) * t) * h, None, None)):
+            vert = x0 in (m * w, (1 - m) * w)
+            dx, dy = (0, 6) if vert else (6, 0)
+            d.line([(x0 - dx) * SS, (y0 - dy) * SS, (x0 + dx) * SS, (y0 + dy) * SS], fill=hexrgb('#eef0f6'), width=4 * SS)
+    a = np.asarray(down(im, w, h)).astype(np.float64)
+    a[..., :3] *= (0.92 + 0.08 * noise(w, h, 5))[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
+
+
+def paint_crest():
+    """家紋牌（化身）：金色的圓牌＋深紅的三巴紋（整格貼在一片圓牌上）"""
+    w, h = R['crest'][2:]
+    im = canvas(w, h, '#f2c14e')
+    d = ImageDraw.Draw(im)
+    ellipse(d, w / 2, h / 2, w * 0.47, h * 0.47, outline=hexrgb('#b8841c'), width=10 * SS)
+    ellipse(d, w / 2, h / 2, w * 0.38, h * 0.38, outline=hexrgb('#8a1a16'), width=8 * SS)
+    tomoe(d, w / 2, h / 2, w * 0.33, h * 0.33, hexrgb('#8a1a16'))
+    return down(im, w, h)
+
+
+def paint_chochin_v2(atlas):
+    """第二版的格子（docs/39 第 2 節）；回傳發光貼圖要亮的格子：[(格子, 亮度)]"""
+    cells = [('eyeL', paint_eye_v2(*R['eyeL'][2:], False, True)), ('eyeR', paint_eye_v2(*R['eyeR'][2:], False, False)),
+             ('mouth', paint_mouth_v2(*R['mouth'][2:], False)), ('blush', paint_blush_v2(*R['blush'][2:], False)),
+             ('eyeLLit', paint_eye_v2(*R['eyeLLit'][2:], True, True)), ('eyeRLit', paint_eye_v2(*R['eyeRLit'][2:], True, False)),
+             ('mouthLit', paint_mouth_v2(*R['mouthLit'][2:], True)), ('blushLit', paint_blush_v2(*R['blushLit'][2:], True)),
+             ('headPaper', paint_head_paper(False)), ('headPaperLit', paint_head_paper(True)),
+             ('paper', paint_minilantern()), ('rope', paint_rope()), ('patch', paint_patch()), ('crest', paint_crest())]
+    for key, img in cells:
+        x, y, w, h = R[key]
+        atlas.paste(img.resize((w, h)), (x, y))
+    return [('paper', 0.7), ('headPaperLit', 0.42), ('eyeLLit', 0.42), ('eyeRLit', 0.42), ('mouthLit', 0.42), ('blushLit', 0.42)]  # 小燈籠 1.0 時笑臉被光暈吃掉
+
+
 def paint(out_dir, char='chochin'):
     """char：chochin／kappa／oni。版面一樣，每一格畫的東西依角色：robe 格 = 僧衣（小僧）、龜殼（河童）、虎皮（赤鬼）；hair 格 = 直髮束或捲髮。"""
     global rng
@@ -358,7 +522,7 @@ def paint(out_dir, char='chochin'):
     if st['mouth']:
         cells.append(('mouth', paint_mouth(st)))
     if char == 'chochin':
-        cells += [('paper', paint_paper()), ('robe', paint_robe()), ('straw', paint_straw()), ('wood', paint_wood()), ('hair', paint_hair())]
+        cells = []  # 第二版（docs/39）：整張重畫，在下面 paint_chochin_v2()
     elif char == 'kappa':
         cells += [('robe', paint_shell()), ('hair', paint_hair())]
     else:
@@ -366,13 +530,16 @@ def paint(out_dir, char='chochin'):
     for key, img in cells:
         x, y, w, h = R[key]
         atlas.paste(img.resize((w, h)), (x, y))
+    lit = paint_chochin_v2(atlas) if char == 'chochin' else []
     atlas.convert('RGB').save(out / f'{char}-atlas.png', optimize=True)
     if char != 'chochin':
         return out / f'{char}-atlas.png'
-    # 發光貼圖：只有燈籠紙那一格（亮度照紙的顏色，家紋與竹骨比較暗）
+    # 發光貼圖：手上的小燈籠＋化身二的燈籠頭與臉（亮度照紙的顏色乘一個倍率；眼睛、嘴是暗的）
     glow = Image.new('RGB', (SIZE, SIZE), (0, 0, 0))
-    x, y, w, h = R['paper']
-    glow.paste(atlas.crop((x, y, x + w, y + h)).convert('RGB'), (x, y))
+    for key, k in lit:
+        x, y, w, h = R[key]
+        c = np.asarray(atlas.crop((x, y, x + w, y + h)).convert('RGB')).astype(np.float64) * k
+        glow.paste(Image.fromarray(c.astype(np.uint8)), (x, y))
     glow.resize((256, 256), Image.LANCZOS).save(out / 'chochin-glow.png', optimize=True)
     return out / 'chochin-atlas.png'
 

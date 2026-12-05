@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>關節特寫</title>
+<style>html,body{margin:0;background:#141a2e;overflow:hidden}canvas{display:block}#lab{position:fixed;left:8px;top:6px;font:700 18px sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:3px 10px;border-radius:6px}</style></head>
+<body><div id="lab"></div>
+<script type="module">
+// 關節特寫圖（docs/29 4e 第 4 項）：遊戲同一個卡通材質 lit()、同一張貼圖；肩、胯、脖子各三格（靜止、兩個極端姿勢）。
+// ?glb=<路徑>&atlas=<路徑>&glow=<路徑>；由 scripts/shots/joints.mjs 驅動（model:turnaround 會一起跑）
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { lit } from '/src/art/materials.ts';
+const q = new URLSearchParams(location.search);
+const W = 440, H = 440;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#1b2340');
+scene.add(new THREE.HemisphereLight('#a8b8ff', '#3a2c3a', 1.4));
+const key = new THREE.DirectionalLight('#ffe2b8', 2.2); key.position.set(-2, 4, 3); scene.add(key);
+const back = new THREE.DirectionalLight('#7f9cff', 1.0); back.position.set(2, 2, -3); scene.add(back);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.02, 50);
+const loadTex = (url, srgb) => new Promise((res) => new THREE.TextureLoader().load(url, (t) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; res(t); }));
+const g = await new GLTFLoader().loadAsync(q.get('glb'));
+const root = g.scene;
+const map = q.get('atlas') ? await loadTex(q.get('atlas'), true) : null;
+const emap = q.get('glow') ? await loadTex(q.get('glow'), true) : null;
+root.traverse((o) => {
+  if (!o.isMesh) return;
+  const p = { vertexColors: true, roughness: 0.8 };
+  if (o.name.startsWith('Glow') || o.parent?.name.startsWith('Glow')) Object.assign(p, { emissive: '#ffb35c', emissiveIntensity: 1.2 });
+  else if (map) Object.assign(p, { map, ...(emap ? { emissiveMap: emap, emissive: '#ffffff', emissiveIntensity: 2.3 } : {}) });
+  o.material = lit(p);
+  o.frustumCulled = false;
+});
+scene.add(root);
+const mixer = new THREE.AnimationMixer(root);
+const clips = Object.fromEntries(g.animations.map((c) => [c.name, c]));
+let action = null;
+// 擺姿勢：某個動畫的第 t（0～1）處
+window.__pose = (clip, t) => {
+  mixer.stopAllAction();
+  if (!clip || !clips[clip]) { root.traverse((o) => o.isSkinnedMesh && o.skeleton.pose()); return; }
+  action = mixer.clipAction(clips[clip]);
+  action.reset().play();
+  mixer.setTime(clips[clip].duration * t);
+};
+window.__view = (label, bone, yawDeg, pitchDeg, dist, clip, t) => {
+  window.__pose(clip, t);
+  root.updateMatrixWorld(true);
+  const b = root.getObjectByName(bone);
+  const p = new THREE.Vector3();
+  b.getWorldPosition(p);
+  const y = THREE.MathUtils.degToRad(yawDeg), pp = THREE.MathUtils.degToRad(pitchDeg);
+  cam.position.set(p.x + Math.sin(y) * Math.cos(pp) * dist, p.y + Math.sin(pp) * dist, p.z + Math.cos(y) * Math.cos(pp) * dist);
+  cam.lookAt(p);
+  document.getElementById('lab').textContent = label;
+  renderer.render(scene, cam);
+};
+window.__ready = true;
+</script></body></html>
