@@ -53,7 +53,7 @@ JOINTS = [('左肩', 'body', 'armL'), ('右肩', 'body', 'armR'), ('左手腕', 
 SPEC = {'head': ['head'], 'hair': ['hair', 'dish', 'tuft'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['ring'], 'max_tris': 8000, 'audit_only': ['head']}
 # 臉的貼片（中心 x、中心 z、寬、高）：大眼（貼片寬 0.17、畫的眼睛佔 84%）、眼距約 0.8 個貼片寬
 EYE = (0.155, 0.93, 0.17, 0.2125)
-BLUSH = (0.25, 0.8, 0.12, 0.08)
+BLUSH = (0.25, 0.775, 0.12, 0.08)  # 上緣在眼睛貼片下緣以下（重疊時眼睛貼片的底色蓋掉腮紅一角）
 
 
 def shoulder(sx):
@@ -228,7 +228,7 @@ def build(M, form=0):
     for o in b.parts:
         if o.name.split('.')[0] in ('eye', 'blush'):
             mark_no_ao(o)
-    mark_no_ao(body, lambda c: (c - HC).length < max(HR) * 1.1 and c.y < 0.05)  # 臉那一面不吃 AO（不然貼片和臉的明暗不一樣，看得到方框）
+    mark_no_ao(body)  # 整塊皮膚不吃 AO（只標臉那一面時，脖子上看得到一條鋸齒狀的明暗交界：關節特寫圖抓到的）；AO 留給龜殼、頭髮、皿這些配件
     mesh = b.join('Kappa')
     glow = g.join('GlowWater') if g.parts else None
     M.bake.bake_ao(mesh)
