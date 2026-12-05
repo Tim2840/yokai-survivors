@@ -221,7 +221,7 @@ def face(M, b, s, cz, lit):
         hug(M.decal(b, 'eye', sx * x * s, cz + zc * s, w * s, h * s, CA[('eyeR' if sx > 0 else 'eyeL') + suf], lift=0.0065, n=(6, 6)), s, cz, 0.0065)
     zc, h, w, x = LN['blush']
     for sx in (-1, 1):
-        hug(M.decal(b, 'blush', sx * x * s, cz + zc * s, w * s, h * s, CA['blush' + suf], lift=0.005, n=(4, 3)), s, cz, 0.005)
+        hug(M.decal(b, 'blush', sx * x * s, cz + zc * s, w * s, h * s, CA['blush' + suf], lift=0.007, n=(4, 3)), s, cz, 0.007)
     zc, h, w, x = LN['mouth']
     hug(M.decal(b, 'mouth', 0.0, cz + zc * s, w * s, h * s, CA['mouth' + suf], lift=0.0055, n=(6, 4)), s, cz, 0.0055)
     # 舌頭（招牌）：從嘴的下半部伸出來，貼著燈籠的下半部往下垂、過了下蓋再往前翹一點；扁的，一整塊（sdf 長出來）
@@ -248,9 +248,11 @@ def body_bvh(ob, bones=None):
     """身體表面的 BVH；bones：只要「主要骨頭在這些裡面」的面（腰帶只貼軀幹，不會射到垂在腰邊的手）"""
     me = ob.data
     verts = [ob.matrix_world @ v.co for v in me.vertices]
+    if bones is None:
+        return BVHTree.FromPolygons(verts, [tuple(p.vertices) for p in me.polygons])
     names = {g.index: g.name for g in ob.vertex_groups}
-    dom = [names[max(v.groups, key=lambda g: g.weight).group] if len(v.groups) else None for v in me.vertices]
-    polys = [tuple(p.vertices) for p in me.polygons if bones is None or all(dom[i] in bones for i in p.vertices)]
+    dom = [names.get(max(v.groups, key=lambda g: g.weight).group) if len(v.groups) else None for v in me.vertices]
+    polys = [tuple(p.vertices) for p in me.polygons if all(dom[i] in bones for i in p.vertices)]
     return BVHTree.FromPolygons(verts, polys)
 
 
@@ -272,7 +274,7 @@ def ring_on_body(bvh, z, lift, n=24, sq=1.0):
     return pts
 
 
-def patch(b, bvh, name, center_dir, z, size, rot, bone):
+def patch(b, bvh, name, center_dir, z, size, rot, bone, rect=None, aspect=1.0, N=3, lift=0.003):
     """補丁：從身體外面往中心射，貼在表面上的一片（有厚度、背面沉進身體 4 公釐：稽核的懸空零件量得到）"""
     d = Vector(center_dir).normalized()
     c, nrm = surf(bvh, Vector((0, 0, z)) + d * 0.6, -d, 0.0)
@@ -281,15 +283,14 @@ def patch(b, bvh, name, center_dir, z, size, rot, bone):
     ca, sa = math.cos(rot), math.sin(rot)
     t1, t2 = t1 * ca + t2 * sa, t2 * ca - t1 * sa
     bm = bmesh.new()
-    N = 3
     grids = []
     order = []  # 頂點建立的順序 = 網格裡的編號
-    for off in (0.003, -0.004):
+    for off in (lift, -0.004):
         g = []
         for j in range(N + 1):
             row = []
             for i in range(N + 1):
-                q = c + t1 * size * (i / N - 0.5) + t2 * size * (j / N - 0.5)
+                q = c + t1 * size * (i / N - 0.5) + t2 * size * aspect * (j / N - 0.5)
                 p, nn = surf(bvh, q + nrm * 0.1, -nrm, off)
                 row.append(bm.verts.new(p))
                 order.append((i / N, j / N))
@@ -309,7 +310,7 @@ def patch(b, bvh, name, center_dir, z, size, rot, bone):
     lay = ob.data.uv_layers['UVMap']
     for li, loop in enumerate(ob.data.loops):
         s_, t_ = order[loop.vertex_index]
-        lay.data[li].uv = rect_uv(CA['patch'], s_, t_)
+        lay.data[li].uv = rect_uv(rect or CA['patch'], s_, t_)
     return ob
 
 
@@ -363,7 +364,7 @@ def build(M, form=0):
     M.paint_atlas.paint(M.OUT.rsplit('/', 1)[0] + '/textures')
     b = Builder(atlas_white=rect_uv(CA['white'], 0.5, 0.5))
     saved_head = (M.HC_Z, M.HR, M.HS)
-    s = 1.25 if form == 0 else 1.4  # 第二版：燈籠頭大一號（設定圖約 1.5 頭身）；化身再大 12%
+    s = 1.25 if form == 0 else 1.32  # 第二版：燈籠頭大一號（設定圖約 1.5 頭身）；化身再大 6%（1.4 時近看頭蓋住身體，主 session 審核）
     lit = form >= 2
     cz = NECK_TOP + (LN['ZT'] + 0.045) * s
     # ── 一整塊的身體 ──

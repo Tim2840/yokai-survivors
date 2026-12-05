@@ -227,7 +227,9 @@ def audit_character(parts, spec, label='character'):
 
     # ── G：三角形上限（敵人一次畫幾百隻，每隻有預算；p1 的上限是每隻 700）──
     if spec.get('max_tris'):
-        tris = sum(len(pl.vertices) - 2 for o in parts for pl in o.data.polygons)
+        # audit_only：只給稽核量的零件（例：河童從一整塊身體切出來的「頭」），量完就刪掉、不匯出，所以不算三角形
+        skip = set(spec.get('audit_only', []))
+        tris = sum(len(pl.vertices) - 2 for o in parts if base(o) not in skip for pl in o.data.polygons)
         m['三角形'] = tris
         if tris > spec['max_tris']:
             problems.append(f'三角形太多：{tris}（上限 {spec["max_tris"]}）')

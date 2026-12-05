@@ -136,6 +136,7 @@ def audit_joints(ob, arm, joints):
         bset = set(band)
         # 2. 折線：關節帶內的相鄰面
         angles = []
+        worst_at = None
         for e in me.edges:
             a, b = e.vertices
             if a not in bset or b not in bset:
@@ -144,7 +145,10 @@ def audit_joints(ob, arm, joints):
             if len(fs) == 2:
                 n1, n2 = rest_n[fs[0]][0], rest_n[fs[1]][0]
                 if n1.length and n2.length:
-                    angles.append(math.degrees(n1.angle(n2)))
+                    ang = math.degrees(n1.angle(n2))
+                    if not angles or ang > max(angles):
+                        worst_at = (rest[a] + rest[b]) / 2
+                    angles.append(ang)
         # 跨島的接縫：一個島的頂點貼到另一個島的表面
         seam = []
         if len(islands) > 1:
@@ -163,6 +167,8 @@ def audit_joints(ob, arm, joints):
         rows.append({'關節': name, '骨頭': f'{A}→{B}', '過渡權重': blended, '關節帶頂點': len(band), '網格島數': len(islands),
                      '夾角最大': round(max(allang), 1) if allang else 0.0, '夾角P95': round(_pct(allang, 0.95), 1),
                      '接縫折線（跨島）最大': round(max(seam), 1) if seam else 0.0})
+        if angles and max(angles) > RULES['crease_deg'] and worst_at is not None:
+            rows[-1]['折線位置'] = f'({worst_at.x:.2f}, {worst_at.y:.2f}, {worst_at.z:.2f})'  # 修的時候知道從哪裡下手
         bands[name] = (band, blended)
 
     # 3. 彎曲：每個動畫 8 個姿勢
@@ -229,7 +235,10 @@ def audit_joints(ob, arm, joints):
                     isl_bvh = {k: BVHTree.FromPolygons(P, [tris[ti] for ti in ts], all_triangles=True) for k, ts in by_isl.items()}
                 for i in bset:
                     d = depth_against(isl_bvh, i, P[i], pn[i]) - rest_depth[(name, i)]
-                    wv['穿入最大（公分）'] = max(wv['穿入最大（公分）'], d * 100)
+                    if d * 100 > wv['穿入最大（公分）']:
+                        wv['穿入最大（公分）'] = d * 100
+                        # 最深的那一點在哪（靜止姿勢的座標）、哪個動畫的第幾格：修的時候知道從哪裡下手
+                        wv['穿入位置'] = f'{tr.name}@{f:.0f} ({rest[i].x:.2f}, {rest[i].y:.2f}, {rest[i].z:.2f})'
     for t, m in zip(tracks, saved):
         t.mute = m
     sc.frame_set(1)
@@ -237,7 +246,9 @@ def audit_joints(ob, arm, joints):
     lo, hi = RULES['area_ratio']
     for row in rows:
         w = worst[row['關節']]
-        row.update({k: (round(v, 2) if isinstance(v, float) else v) for k, v in w.items()})
+        row.update({k: (round(v, 2) if isinstance(v, float) else v) for k, v in w.items() if k != '穿入位置'})
+        if w.get('穿入位置') and w['穿入最大（公分）'] > RULES['penetration'] * 100:
+            row['穿入位置'] = w['穿入位置']
         row['姿勢數'] = poses
         n = row['關節']
         if row['關節帶頂點'] == 0:

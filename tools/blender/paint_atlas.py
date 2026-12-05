@@ -18,7 +18,7 @@ from atlas import CHOCHIN as R, SIZE, SKIN, LANTERN as LN  # noqa: E402
 # 每隻妖怪的臉：skin = 貼片底色（= 頭的頂點色，不然貼片邊緣看得出來）、虹彩的漸層、眼皮線、腮紅、嘴（None = 嘴是模型，例如河童的扁嘴）、兇一點的眉眼（赤鬼）
 STYLES = {
     'chochin': {'skin': SKIN, 'iris': [(0.0, '#1c1028'), (0.42, '#3a1a34'), (0.68, '#8a3f2a'), (0.9, '#e09238'), (1.0, '#f2b450')], 'iglow': '#ffc866', 'lid': '#24121f', 'blush': '#ff8c8c', 'blushline': '#f0606e', 'mouth': 'open', 'brow': False},
-    'kappa': {'skin': '#66a67c', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
+    'kappa': {'skin': '#b4bf86', 'eye': 'big', 'belly': '#eef0cf', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
     'oni': {'skin': '#d9503f', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True},
 }
 
@@ -393,15 +393,22 @@ def paint_eye_v2(w, h, lit, outer_left):
     """第二版（主 session 審核，照設定圖）：深褐近黑的大圓眼（佔滿貼片寬的 84%）＋大白高光（約眼睛的 1/3）＋小高光＋粗短黑眉（離眼睛近）；底色＝燈籠紙"""
     zt, zb = decal_span('eye')
     im = paper_bg(w, h, zt, zb, lit)
+    return big_eye(im, w, h, LN['eye'][1] / LN['eye'][2], outer_left, brow=True)
+
+
+def big_eye(im, w, h, decal_hw, outer_left, brow=True, cy_t=0.615):
+    """設定圖的大眼（三隻共用的畫法）：im 是已經畫好底色的超取樣畫布；decal_hw = 貼片的 高／寬（換算成貼到臉上之後是正圓）"""
     d = ImageDraw.Draw(im)
     rx = 0.42 * w
-    ry = rx * (LN['eye'][2] / w) / (LN['eye'][1] / h)  # 貼片和格子的長寬比不完全一樣：換算成貼到臉上之後是正圓
-    cx, cy = 0.5 * w, 0.615 * h
+    ry = rx * (h / w) / decal_hw
+    cx, cy = 0.5 * w, cy_t * h
     iris = vgrad(w * SS, h * SS, [(0.0, '#0c0608'), (0.6, '#1c0e10'), (0.9, '#3a2018'), (1.0, '#4a2a1e')])
     im.paste(iris, (0, 0), mask_ellipse(w * SS, h * SS, cx * SS, cy * SS, rx * SS, ry * SS))
     ellipse(d, cx, cy, rx, ry, outline=hexrgb('#08040a'), width=max(1, int(0.012 * w)) * SS)
     ellipse(d, cx - rx * 0.32, cy - ry * 0.34, rx * 0.34, ry * 0.34, fill=(255, 255, 255, 255))
     ellipse(d, cx + rx * 0.36, cy + ry * 0.34, rx * 0.13, ry * 0.13, fill=(255, 255, 255, 255))
+    if not brow:
+        return down(im, w, h)
     # 粗短眉：眼睛上緣上方一點點（眉頭略高＝開心、不兇）
     o = -1 if outer_left else 1
     top = cy - ry
@@ -428,6 +435,16 @@ def paint_mouth_v2(w, h, lit):
     return down(im, w, h)
 
 
+def paint_blush_v2_flat(st):
+    """明顯的圓腮紅（第二版的畫法），底色＝皮膚"""
+    w, h = R['blush'][2:]
+    im = canvas(w, h, st['skin'])
+    W, H = w * SS, h * SS
+    m = mask_ellipse(W, H, W / 2, H / 2, W * 0.45, H * 0.44, blur=3 * SS).point(lambda v: int(v * 0.85))
+    im.paste(Image.new('RGBA', (W, H), hexrgb(st['blush']) + (255,)), (0, 0), m)
+    return down(im, w, h)
+
+
 def paint_blush_v2(w, h, lit):
     zt, zb = decal_span('blush')
     im = paper_bg(w, h, zt, zb, lit)
@@ -435,6 +452,20 @@ def paint_blush_v2(w, h, lit):
     # 第二版：明顯的圓（邊緣只柔一點點）
     m = mask_ellipse(W, H, W / 2, H / 2, W * 0.45, H * 0.44, blur=3 * SS).point(lambda v: int(v * 0.92))
     im.paste(Image.new('RGBA', (W, H), hexrgb('#ff8f9c' if not lit else '#ffe8b0') + (255,)), (0, 0), m)
+    return down(im, w, h)
+
+
+def paint_belly(skin, belly):
+    """河童第二版的肚子（貼片，真實顏色）：白綠色的橢圓、邊緣柔一點，外面是皮膚色（= 身體的頂點色，貼片邊緣看不出來）"""
+    w, h = R['patch'][2:]
+    im = canvas(w, h, skin)
+    W, H = w * SS, h * SS
+    m = mask_ellipse(W, H, W / 2, H * 0.52, W * 0.43, H * 0.44, blur=4 * SS)
+    im.paste(Image.new('RGBA', (W, H), hexrgb(belly) + (255,)), (0, 0), m)
+    d = ImageDraw.Draw(im)
+    for k in (-1, 0, 1):  # 三道淺淺的橫紋（肚子的分節）
+        y = H * (0.52 + k * 0.16)
+        d.arc([W * 0.22, y - H * 0.06, W * 0.78, y + H * 0.06], 20, 160, fill=hexrgb('#c4d8a0'), width=3 * SS)
     return down(im, w, h)
 
 
@@ -521,13 +552,19 @@ def paint(out_dir, char='chochin'):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
-    cells = [('eyeL', paint_eye(True, st)), ('eyeR', paint_eye(False, st)), ('blush', paint_blush(st))]
+    if st.get('eye') == 'big':
+        # 第二版（docs/39）：設定圖的大黑眼＋白高光（沒有眉毛），底色＝皮膚
+        ew, eh = R['eyeL'][2:]
+        cells = [('eyeL', big_eye(canvas(ew, eh, st['skin']), ew, eh, 1.25, True, brow=False, cy_t=0.5)),
+                 ('eyeR', big_eye(canvas(ew, eh, st['skin']), ew, eh, 1.25, False, brow=False, cy_t=0.5)), ('blush', paint_blush_v2_flat(st))]
+    else:
+        cells = [('eyeL', paint_eye(True, st)), ('eyeR', paint_eye(False, st)), ('blush', paint_blush(st))]
     if st['mouth']:
         cells.append(('mouth', paint_mouth(st)))
     if char == 'chochin':
         cells = []  # 第二版（docs/39）：整張重畫，在下面 paint_chochin_v2()
     elif char == 'kappa':
-        cells += [('robe', paint_shell()), ('hair', paint_hair())]
+        cells += [('robe', paint_shell()), ('hair', paint_hair()), ('patch', paint_belly(st['skin'], st['belly']))]
     else:
         cells += [('robe', paint_tiger()), ('hair', paint_curls()), ('wood', paint_wood())]
     for key, img in cells:

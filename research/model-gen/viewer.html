@@ -25,7 +25,7 @@ const loadTex = (url, srgb) => new Promise((res) => new THREE.TextureLoader().lo
 const g = await new GLTFLoader().loadAsync(q.get('glb'));
 const root = g.scene;
 let skin;
-if (q.get('kind') === 'current') skin = { map: await loadTex('/src/assets/textures/chochin-atlas.png', true), emissiveMap: await loadTex('/src/assets/textures/chochin-glow.png', true) };
+if (q.get('kind') === 'current') skin = { map: await loadTex(q.get('atlas') || '/src/assets/textures/chochin-atlas.png', true), emissiveMap: await loadTex(q.get('glow') || '/src/assets/textures/chochin-glow.png', true) };  // ?atlas=&glow=：河童、赤鬼用自己的貼圖
 root.traverse((o) => {
   if (!o.isMesh) return;
   const old = o.material;

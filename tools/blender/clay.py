@@ -7,7 +7,7 @@ from mathutils import Vector
 import lib
 
 
-def build(body, name, lo, hi, h, bones, target_tris, iters=30, cuts=(), color_of=None, uv_white=(0.5, 0.5), keep_joints=0.0, smooth_iters=2, snap=0.0035):
+def build(body, name, lo, hi, h, bones, target_tris, iters=30, cuts=(), color_of=None, uv_white=(0.5, 0.5), keep_joints=0.0, smooth_iters=2, snap=0.0035, symmetric=True):
     """body：sdfbody.Body；bones：骨頭名稱（vertex group）；cuts：[(平面上一點, 法線, 只切這些面的條件 f(面中心)→bool)]；
     color_of(面中心 Vector) → '#hex'。回傳 Blender 物件（有 'Color' 角色色、'UVMap'、vertex groups）。"""
     V, Q, lab = body.polygonize(lo, hi, h)
@@ -29,7 +29,7 @@ def build(body, name, lo, hi, h, bones, target_tris, iters=30, cuts=(), color_of
     dec = ob.modifiers.new('dec', 'DECIMATE')
     dec.decimate_type = 'COLLAPSE'
     dec.ratio = min(1.0, target_tris / max(n0, 1))
-    dec.use_symmetry = True
+    dec.use_symmetry = symmetric  # 左右對稱減面（不對稱的配件，例如小黃瓜，不能開）
     dec.symmetry_axis = 'X'
     dec.use_collapse_triangulate = True
     if keep_joints > 0:
