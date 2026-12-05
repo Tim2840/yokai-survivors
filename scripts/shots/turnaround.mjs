@@ -60,3 +60,7 @@ await ctx.close();
 await browser.close();
 execFileSync('python3', ['scripts/shots/sheet.py', `screenshots/turnaround-${tag}.png`, ...files], { stdio: 'inherit' });
 console.log(`screenshots/turnaround-${tag}.png`);
+// 關節特寫（docs/29 4e 第 4 項）：同一隻、同一階的 .glb，肩、胯、脖子 × 靜止與兩個極端姿勢
+const id = yokai || 'chochin-kozo';
+const tex = { 'chochin-kozo': ['src/assets/textures/chochin-atlas.png', 'src/assets/textures/chochin-glow.png'], kappa: ['src/assets/textures/kappa-atlas.png', ''], 'aka-oni': ['src/assets/textures/oni-atlas.png', ''] }[id] ?? ['', ''];
+execFileSync('node', ['scripts/shots/joints.mjs', `screenshots/joints-${tag}.png`, `src/assets/models/${id}${form ? `-f${form}` : ''}.glb`, ...tex], { stdio: 'inherit', env: { ...process.env } });

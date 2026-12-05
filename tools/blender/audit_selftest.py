@@ -57,5 +57,54 @@ for want in ('頭髮不連續', '頭髮太厚', '眼距不對', '嘴和眼睛上
     hit = any(want in x for x in p)
     print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
     ok = ok and hit
+
+# ── 關節稽核（docs/29 4e）：一整塊的身體要過；零件拼接（球插在身體上、整塊綁一根骨頭）四項要被抓到 ──
+import math  # noqa: E402
+import joints  # noqa: E402
+import sdfbody  # noqa: E402
+import clay  # noqa: E402
+
+BONES = ['body', 'armL', 'armR']
+J = [('左肩', 'body', 'armL'), ('右肩', 'body', 'armR')]
+
+
+def rig(ob):
+    arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.5), 'root'),
+                                  'armL': ((-0.13, 0, 0.42), (-0.13, 0, 0.6), 'body'), 'armR': ((0.13, 0, 0.42), (0.13, 0, 0.6), 'body')})
+    lib.bind(ob, arm)
+    lib.make_action(arm, 'walk', 16, {'armL': {1: {'rot': (-0.5, 0, 0)}, 9: {'rot': (0.5, 0, 0)}, 17: {'rot': (-0.5, 0, 0)}},
+                                      'armR': {1: {'rot': (0.5, 0, 0)}, 9: {'rot': (-0.5, 0, 0)}, 17: {'rot': (0.5, 0, 0)}}})
+    return arm
+
+
+def good_body():
+    lib.reset()
+    B = sdfbody.Body()
+    B.ellipsoid((0, 0, 0.32), (0.2, 0.175, 0.2), 'body', 'torso', 0.0)
+    for sx, s in ((-1, 'L'), (1, 'R')):
+        B.capsule((sx * 0.12, 0, 0.44), (sx * 0.3, -0.03, 0.33), 0.068, 0.066, 'arm' + s, 'arm', 0.1)
+    ob = clay.build(B, 'Body', (-0.45, -0.3, 0.05), (0.45, 0.3, 0.6), 0.01, BONES, 1600, iters=40)
+    return ob, rig(ob)
+
+
+def bad_body():
+    lib.reset()
+    b = Builder()
+    b.sphere('torso', 0.2, (0, 0, 0.32), SKIN, 'body', seg=24, rings=16)
+    for sx, s in ((-1, 'L'), (1, 'R')):
+        b.cone('arm', 0.066, 0.066, 0.26, (sx * 0.22, -0.015, 0.385), SKIN, 'arm' + s, rot=(0, sx * math.radians(-58), 0), seg=12)
+    ob = b.join('Body')
+    return ob, rig(ob)
+
+
+p, rows = joints.audit_joints(*good_body(), J)
+print('一整塊的身體：', [(r['關節'], r['網格島數'], r['夾角最大'], r['面積比最小']) for r in rows], '→', '通過' if not p else p)
+ok = ok and not p
+p, rows = joints.audit_joints(*bad_body(), J)
+print('零件拼接的身體：', [(r['關節'], r['網格島數'], r['夾角最大']) for r in rows])
+for want in ('沒有過渡權重', '折線'):
+    hit = any(want in x for x in p)
+    print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
+    ok = ok and hit
 print('稽核自我測試：', '✓ 通過' if ok else '✗ 不通過')
 sys.exit(0 if ok else 1)
