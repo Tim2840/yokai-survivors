@@ -50,6 +50,19 @@ class Body:
         self.prims.append((f, bone, tag, k))
         return self
 
+    def revolve(self, prof, bone, tag, k=0.03):
+        """繞 Z 軸的旋轉體（prof：[(半徑, 高度)…] 由下往上，半徑依高度線性內插；上下是平的）。距離是近似值（零值面正確），夠表面網格用"""
+        zs = np.array([z for _, z in prof])
+        rs = np.array([r for r, _ in prof])
+
+        def f(p):
+            z = p[..., 2]
+            rho = np.hypot(p[..., 0], p[..., 1])
+            r = np.interp(z, zs, rs)
+            return np.maximum(np.maximum(rho - r, zs[0] - z), z - zs[-1])
+        self.prims.append((f, bone, tag, k))
+        return self
+
     def field(self, p):
         """p：(..., 3) → (距離, 最近的基本形編號)"""
         d = None
