@@ -181,8 +181,11 @@ def audit_joints(ob, arm, joints):
     isl_bvh_rest = {k: BVHTree.FromPolygons(rest, [tris[ti] for ti in ts], all_triangles=True) for k, ts in by_isl.items()}
 
     def depth_against(bvhs, i, p, n):
+        # 只量頂點自己所在的網格島（規格：穿進「另一側身體」）。2026-12-05 以前也量其他網格島——赤鬼的虎皮腰布是開口的筒子，
+        # 「點在不在裡面」的奇偶判斷對開口的網格沒有意義，量出 40 公分的假穿入
         q = p + n * 0.001
-        return max((_inside_depth(t, q) for k, t in bvhs.items()), default=0.0)
+        t = bvhs.get(isl[i])
+        return _inside_depth(t, q) if t is not None else 0.0
 
     for name, (band, _) in bands.items():
         for i in band:

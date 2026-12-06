@@ -19,7 +19,7 @@ from atlas import CHOCHIN as R, SIZE, SKIN, LANTERN as LN  # noqa: E402
 STYLES = {
     'chochin': {'skin': SKIN, 'iris': [(0.0, '#1c1028'), (0.42, '#3a1a34'), (0.68, '#8a3f2a'), (0.9, '#e09238'), (1.0, '#f2b450')], 'iglow': '#ffc866', 'lid': '#24121f', 'blush': '#ff8c8c', 'blushline': '#f0606e', 'mouth': 'open', 'brow': False},
     'kappa': {'skin': '#b4bf86', 'eye': 'big', 'belly': '#eef0cf', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
-    'oni': {'skin': '#d9503f', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True},
+    'oni': {'skin': '#e0604c', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True},
 }
 
 SS = 4  # 超取樣倍數
@@ -396,7 +396,7 @@ def paint_eye_v2(w, h, lit, outer_left):
     return big_eye(im, w, h, LN['eye'][1] / LN['eye'][2], outer_left, brow=True)
 
 
-def big_eye(im, w, h, decal_hw, outer_left, brow=True, cy_t=0.615):
+def big_eye(im, w, h, decal_hw, outer_left, brow=True, cy_t=0.615, angry=False, brow_col='#140a10', brow_w=0.075):
     """設定圖的大眼（三隻共用的畫法）：im 是已經畫好底色的超取樣畫布；decal_hw = 貼片的 高／寬（換算成貼到臉上之後是正圓）"""
     d = ImageDraw.Draw(im)
     rx = 0.42 * w
@@ -414,10 +414,13 @@ def big_eye(im, w, h, decal_hw, outer_left, brow=True, cy_t=0.615):
     top = cy - ry
     bx0, by0 = cx - o * rx * 0.45, top - 0.07 * h
     bx1, by1 = cx + o * rx * 0.5, top - 0.045 * h
-    lw = 0.075 * h
-    d.line([bx0 * SS, by0 * SS, bx1 * SS, by1 * SS], fill=hexrgb('#140a10'), width=int(lw * SS))
+    if angry:  # 赤鬼：眉頭壓低、眉尾高（兇但可愛），眉毛更粗
+        bx0, by0 = cx - o * rx * 0.55, top - 0.02 * h
+        bx1, by1 = cx + o * rx * 0.55, top - 0.1 * h
+    lw = brow_w * h
+    d.line([bx0 * SS, by0 * SS, bx1 * SS, by1 * SS], fill=hexrgb(brow_col), width=int(lw * SS))
     for x, y in ((bx0, by0), (bx1, by1)):
-        ellipse(d, x, y, lw / 2, lw / 2, fill=hexrgb('#140a10'))
+        ellipse(d, x, y, lw / 2, lw / 2, fill=hexrgb(brow_col))
     return down(im, w, h)
 
 
@@ -466,6 +469,46 @@ def paint_belly(skin, belly):
     for k in (-1, 0, 1):  # 三道淺淺的橫紋（肚子的分節）
         y = H * (0.52 + k * 0.16)
         d.arc([W * 0.22, y - H * 0.06, W * 0.78, y + H * 0.06], 20, 160, fill=hexrgb('#c4d8a0'), width=3 * SS)
+    return down(im, w, h)
+
+
+def paint_oni_mouth(skin):
+    """赤鬼第二版的嘴：咧開的笑嘴＋嘴角一顆白色小獠牙（往上翹）"""
+    w, h = R['mouth'][2:]
+    im = canvas(w, h, skin)
+    d = ImageDraw.Draw(im)
+    cx, top, mw, mh = w / 2, h * 0.32, w * 0.36, h * 0.48
+    d.chord([(cx - mw) * SS, (top - mh) * SS, (cx + mw) * SS, (top + mh) * SS], 0, 180, fill=hexrgb('#5e1418'), outline=hexrgb('#3a0a0c'), width=4 * SS)
+    d.ellipse([(cx - mw * 0.5) * SS, (top + mh * 0.3) * SS, (cx + mw * 0.5) * SS, (top + mh * 1.0) * SS], fill=hexrgb('#e0606a'))
+    d.line([(cx - mw) * SS, top * SS, (cx + mw) * SS, top * SS], fill=hexrgb('#3a0a0c'), width=5 * SS)
+    fx = cx + mw * 0.72  # 嘴角一顆（從下唇往上翹的小獠牙）
+    d.polygon([((fx - 11) * SS, (top + 2) * SS), ((fx + 11) * SS, (top + 2) * SS), ((fx + 2) * SS, (top - 26) * SS)], fill=(255, 250, 240, 255), outline=hexrgb('#c8b8a8'))
+    return down(im, w, h)
+
+
+def paint_horn(gold):
+    """角：黃黑相間的橫條紋（化身一：金色＋深色、多一道亮邊）；v 從上到下"""
+    w, h = R['crest'][2:]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float64)
+    band = (np.floor(y / h * 5) % 2) == 0
+    c1 = np.array(hexrgb('#ffd23c' if not gold else '#ffe27a'), np.float64)
+    c2 = np.array(hexrgb('#2a2018' if not gold else '#6a3a10'), np.float64)
+    a = np.where(band[..., None], c1, c2)
+    edge = np.abs(((y / h * 5) % 1) - 0.5)
+    a = a * (0.85 + 0.15 * (1 - np.exp(-(edge / 0.12) ** 2)))[..., None]
+    if gold:
+        a = np.where((np.abs(((y / h * 5) % 1) - 0.12) < 0.05)[..., None], np.array([255, 250, 220], np.float64), a)
+    img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA')
+    return img
+
+
+def paint_navel(skin):
+    """肚臍（貼片）：皮膚色底＋一個小小的暗色凹痕"""
+    w, h = R['patch'][2:]
+    im = canvas(w, h, skin)
+    d = ImageDraw.Draw(im)
+    ellipse(d, w / 2, h / 2, w * 0.12, h * 0.1, fill=hexrgb('#9a2a22'))
+    d.arc([(w * 0.38) * SS, (h * 0.42) * SS, (w * 0.62) * SS, (h * 0.6) * SS], 200, 340, fill=hexrgb('#6a1814'), width=6 * SS)
     return down(im, w, h)
 
 
@@ -566,7 +609,12 @@ def paint(out_dir, char='chochin'):
     elif char == 'kappa':
         cells += [('robe', paint_shell()), ('hair', paint_hair()), ('patch', paint_belly(st['skin'], st['belly']))]
     else:
-        cells += [('robe', paint_tiger()), ('hair', paint_curls()), ('wood', paint_wood())]
+        # 第二版（docs/39 第 1 節）：大黑眼＋粗的深紅褐眉（兇但可愛）、嘴角一顆小獠牙、黃黑條紋的角、肚臍
+        ew, eh = R['eyeL'][2:]
+        cells = [('eyeL', big_eye(canvas(ew, eh, st['skin']), ew, eh, 1.25, True, brow=True, cy_t=0.6, angry=True, brow_col='#5a1a12', brow_w=0.09)),
+                 ('eyeR', big_eye(canvas(ew, eh, st['skin']), ew, eh, 1.25, False, brow=True, cy_t=0.6, angry=True, brow_col='#5a1a12', brow_w=0.09)),
+                 ('blush', paint_blush_v2_flat(st)), ('mouth', paint_oni_mouth(st['skin']))]
+        cells += [('robe', paint_tiger()), ('hair', paint_curls()), ('crest', paint_horn(False)), ('rope', paint_horn(True)), ('patch', paint_navel(st['skin']))]
     for key, img in cells:
         x, y, w, h = R[key]
         atlas.paste(img.resize((w, h)), (x, y))

@@ -19,6 +19,7 @@ import bake  # noqa: E402  接縫的 AO、臉的陰影層次（docs/37 7.9）
 import joints  # noqa: E402  關節稽核（docs/29 4e）
 import chochin  # noqa: E402  提燈小僧第二版（docs/39）
 import kappa  # noqa: E402  河童第二版（docs/39）
+import oni  # noqa: E402  赤鬼第二版（docs/39）
 import humans_jp  # noqa: E402  人類敵人的古代日本造型（docs/37 7.8）
 from lib import Builder  # noqa: E402
 from atlas import CHOCHIN as CA, rect_uv  # noqa: E402
@@ -184,9 +185,7 @@ PLAYER_MAX_TRIS = 8000
 # 關節稽核（docs/29 4e）：每隻的關節（名稱、骨頭A、骨頭B；B 的頭 = 關節中心）
 JOINTS_BASIC = [('左肩', 'body', 'armL'), ('右肩', 'body', 'armR'), ('左胯', 'body', 'legL'), ('右胯', 'body', 'legR'), ('脖子', 'body', 'head')]
 # 還沒輪到重做的模型：照樣量、印紅字，但不擋匯出（docs/39 第 7 節；主 session 審過提燈小僧再做）。只准變少——tools/blender/joints_pending_test 在 npm test 守著
-JOINTS_PENDING = {
-    'aka-oni': '赤鬼下一批照 docs/39 第 1 節重做（一整塊網格），在那之前是零件拼接',
-}
+JOINTS_PENDING = {}  # 三隻玩家角色都重做成一整塊身體了（2026-12-05）；只准是空的（tests/unit/jointsAudit.test.ts）
 CUR_FORM = 0  # 正在建的化身階（chochin.py 讀）
 
 
@@ -256,121 +255,9 @@ def oni_hairline(x, y):
 
 
 def build_oni(form=0):
-    """form 1 = 化身一「大鬼」（角變長、金手環、金棒加金箍）；2 = 化身二「鬼神」（再加身上發光火紋、背後一圈雷鼓）。"""
-    lib.reset()
-    paint_atlas.paint(OUT.rsplit('/', 1)[0] + '/textures', 'oni')  # 貼圖集（docs/37 第二批）
-    b = Builder(atlas_white=rect_uv(CA['white'], 0.5, 0.5))
-    cyl = lambda key: ('cyl', lambda s_, t_: rect_uv(CA[key], s_, t_))  # noqa: E731
-    # 身體：寬一點、胸前淺一點的紅
-    b.sphere('torso', 0.33, (0, 0, 0.42), O_SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=24, rings=16)
-    b.sphere('chest', 0.24, (0, -0.11, 0.48), O_SKIN_D, 'body', scale=(1.0, 0.7, 0.8), seg=16, rings=10)
-    # 虎皮腰布：腰下一圈黃底、三條深色條紋
-    # 虎皮（第二版）：條紋畫在貼圖上（第一版是幾顆深色球，近看像斑點）
-    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(1.14, 1.0, 0.52), seg=24, rings=10)
-    # 和風配件（docs/37 7.12）：虎皮腰布上緣一條粗繩腰帶＋前面的結與兩條垂繩
-    b.torus('obi', 0.335, 0.026, (0, 0, 0.45), O_OBI, 'body', seg=24, tube=4, scale=(1.1, 0.97, 1))
-    b.sphere('obiknot', 0.05, (0, -0.325, 0.45), O_OBI, 'body', scale=(1.3, 0.8, 1), seg=8, rings=5)
-    for sx in (-1, 1):
-        b.box('obitail', (0.025, 0.02, 0.14), (sx * 0.035, -0.33, 0.38), O_OBI, 'body', rot=(0.1, 0, sx * 0.18))
-    b.sphere('neck', 0.14, (0, 0, 0.66), O_SKIN, 'body', seg=10, rings=6)
-    # 手：左手握拳垂著、右手往上扛金棒
-    for sx, bone in ((-1, 'armL'), (1, 'armR')):
-        sh = Vector((sx * 0.3, 0, 0.56))
-        hand = Vector((sx * 0.46, -0.04, 0.36)) if sx < 0 else Vector((0.52, -0.12, 0.54))
-        rod(b, 'arm', sh, hand, 0.085, 0.07, O_SKIN, bone, seg=10)
-        b.sphere('hand', 0.09, tuple(hand), O_SKIN, bone, seg=10, rings=7)
-        if form:
-            # 化身：金手環
-            b.torus('bangle', 0.08, 0.022, tuple(sh + (hand - sh) * 0.7), GOLD, bone, rot=(0.3, 0, 0), seg=12, tube=4)
-    # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
-    # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）
-    c0, c1 = Vector((0.52, -0.12, 0.54)), Vector((0.66, 0.42, 1.22))
-    rod(b, 'club', c0, c1, 0.05, 0.1, O_CLUB, 'armR', seg=14)
-    d = (c1 - c0)
-    L = d.length
-    dn = d.normalized()
-    # 釘：沿棒身上半段，三圈各 6 顆，壓在表面上
-    ax = Vector((1, 0, 0)).cross(dn).normalized()
-    ay = dn.cross(ax).normalized()
-    for r in range(3):
-        t = 0.55 + r * 0.15
-        rad = 0.05 + (0.1 - 0.05) * t
-        ctr = c0 + d * t
-        for k in range(6):
-            a = k / 6 * math.pi * 2 + r * 0.5
-            pt = ctr + (ax * math.cos(a) + ay * math.sin(a)) * rad
-            b.sphere('stud', 0.026, tuple(pt), O_STUD, 'armR', seg=6, rings=4)
-    for t in (0.72, 0.9):  # 金棒的鐵箍（兩圈深色鐵帶，一般就有；化身再加金箍）
-        b.torus('ironband', 0.05 + 0.05 * t + 0.008, 0.014, tuple(c0 + d * t), O_IRON, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=14, tube=4)
-    if form:
-        b.torus('clubband', 0.085, 0.02, tuple(c0 + d * 0.45), GOLD, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=14, tube=4)
-    # 腳：短腿＋大腳
-    for sx, bone in ((-1, 'legL'), (1, 'legR')):
-        rod(b, 'leg', (sx * 0.15, 0, 0.22), (sx * 0.15, -0.02, 0.08), 0.095, 0.085, O_SKIN, bone, seg=10)
-        b.sphere('foot', 0.13, (sx * 0.15, -0.08, 0.06), O_SKIN_D, bone, scale=(1.0, 1.4, 0.5), seg=10, rings=6)
-    # 頭：同一套臉的規則；嘴是咧開的小嘴＋兩顆小獠牙
-    b.sphere('head', HR, (0, 0, HC_Z), O_SKIN, 'head', scale=HS, seg=24, rings=16)  # 32×20 → 24×16（減面，同提燈小僧）
-    b.uv(cyl('hair'))
-    hair_shell(b, 'hair', oni_hairline, O_HAIR_TEX, seg=(44, 28))
-    # 第二版（docs/37 第二批）：眼睛（粗眉、金色虹彩）、腮紅、咧開的嘴＋兩顆小獠牙都是畫出來的
-    for sx in (-1, 1):
-        decal(b, 'eye', sx * 0.14, 0.9, EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002, n=(4, 4))
-        decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001, n=(3, 3))
-    decal(b, 'mouth', 0.0, 0.738, 0.1, 0.064, CA['mouth'], n=(5, 4))
-    # 角：從頭髮上方長出來（底部埋進頭裡、圓頭不尖）；化身一更長、稍微往外彎
-    hl = 0.2 if not form else 0.28
-    for sx in (-1, 1):
-        hx, hy = sx * 0.17, -0.08
-        hz = HC_Z + HR * HS[2] * 0.72
-        b.lathe('horn', [(0.0, 0.0), (0.075, 0.0), (0.065, hl * 0.5), (0.04, hl * 0.85), (0.0, hl)], (hx, hy, hz), (O_HORN, '#f2c14e') if form else O_HORN, 'head', seg=12, rot=(0, sx * (0.28 if not form else 0.38), 0))
-    g = Builder()
-    if form >= 2:
-        # 鬼神：腰上一條發光的金色注連繩（胸前三顆發光點在轉檯圖上看起來像斑點，改成繩）
-        g.torus('belt', 0.35, 0.04, (0, 0, 0.36), O_MARK, 'body', scale=(1.1, 0.96, 1), seg=28, tube=5)
-        # 背後一圈雷鼓（不接觸身體，像風神雷神的鼓環）
-        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=32, tube=5)
-        for k in range(6):
-            a = k / 6 * math.pi * 2
-            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=8, rings=6)
-    audit.run(b.parts + g.parts, ONI_SPEC, '赤鬼' + ('' if not form else f'（化身{form}）'))
-    humans_jp.tri_report(b)
-    humans_jp.tri_report(g)
-    bake.shade_face(b.parts, {'head', 'eye', 'blush', 'mouth'}, HC_Z, HR)  # 臉的暖色陰影（docs/37 7.9）
-    body = b.join('AkaOni')
-    bake.bake_ao(body)  # 接縫的接觸陰影（腰帶、腰布、手環、角根、頭髮邊）
-    objs = [body]
-    glowobj = None
-    if g.parts:
-        glowobj = g.join('GlowOni')
-        objs.append(glowobj)
-    arm = lib.make_armature('OniRig', {
-        'root': ((0, 0, 0), (0, 0, 0.12), None),
-        'body': ((0, 0, 0.14), (0, 0, 0.62), 'root'),
-        'head': ((0, 0, 0.64), (0, 0, 1.12), 'body'),
-        'armL': ((-0.3, 0, 0.56), (-0.3, 0, 0.76), 'body'),
-        'armR': ((0.3, 0, 0.56), (0.3, 0, 0.76), 'body'),
-        'legL': ((-0.15, 0, 0.24), (-0.15, 0, 0.38), 'root'),
-        'legR': ((0.15, 0, 0.24), (0.15, 0, 0.38), 'root'),
-    })
-    for o in objs:
-        lib.bind(o, arm)
-    s = 0.55
-    lib.make_action(arm, 'walk', 16, {
-        'legL': {1: {'rot': (s, 0, 0)}, 5: {'rot': (0, 0, 0), 'loc': (0, 0.05, 0)}, 9: {'rot': (-s, 0, 0), 'loc': (0, 0, 0)}, 13: {'rot': (0, 0, 0)}, 17: {'rot': (s, 0, 0)}},
-        'legR': {1: {'rot': (-s, 0, 0)}, 5: {'rot': (0, 0, 0)}, 9: {'rot': (s, 0, 0)}, 13: {'rot': (0, 0, 0), 'loc': (0, 0.05, 0)}, 17: {'rot': (-s, 0, 0), 'loc': (0, 0, 0)}},
-        'armL': {1: {'rot': (-0.45, 0, 0)}, 9: {'rot': (0.45, 0, 0)}, 17: {'rot': (-0.45, 0, 0)}},
-        'armR': {1: {'rot': (0.08, 0, 0)}, 9: {'rot': (-0.08, 0, 0)}, 17: {'rot': (0.08, 0, 0)}},
-        'body': {1: {'loc': (0, 0, 0), 'rot': (0.05, 0, 0.06)}, 5: {'loc': (0, 0.05, 0), 'rot': (0.05, 0, 0)}, 9: {'loc': (0, 0, 0), 'rot': (0.05, 0, -0.06)}, 13: {'loc': (0, 0.05, 0), 'rot': (0.05, 0, 0)}, 17: {'loc': (0, 0, 0), 'rot': (0.05, 0, 0.06)}},
-        'head': {1: {'rot': (-0.03, 0, -0.05)}, 9: {'rot': (-0.03, 0, 0.05)}, 17: {'rot': (-0.03, 0, -0.05)}},
-    })
-    lib.make_action(arm, 'idle', 48, {
-        'body': {1: {'loc': (0, 0, 0)}, 25: {'loc': (0, 0.014, 0)}, 49: {'loc': (0, 0, 0)}},
-        'head': {1: {'rot': (0, 0, 0.03)}, 25: {'rot': (0.02, 0, -0.03)}, 49: {'rot': (0, 0, 0.03)}},
-        'armR': {1: {'rot': (0, 0, 0)}, 25: {'rot': (-0.06, 0, 0)}, 49: {'rot': (0, 0, 0)}},
-    })
-    joints.run(objs[0], arm, JOINTS_BASIC, '赤鬼' + ('' if not form else f'（化身{form}）'), pending=JOINTS_PENDING.get('aka-oni'))
-    lib.export_glb(OUT + '/aka-oni' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
-    return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形
+    """赤鬼第二版（docs/39 第 1 節，D107）：造型與做法在 tools/blender/oni.py（一整塊身體含頭；捲毛、角、虎皮腰布、尾巴、鐵環鐵鍊、金棒是配件）。
+    form 1 = 化身一（角大一號、金色角紋、金棒金釘金箍、金腕環）；2 = 化身二（再加腰上發光的繩、背後雷鼓環）。"""
+    return oni.build(sys.modules[__name__], form)
 
 
 # ── 人類敵人共用的小工具（造型本身在 tools/blender/humans_jp.py，docs/37 7.8）：頭的大小、膚色、髮際線、裹頭的邊緣、匯出 ──
