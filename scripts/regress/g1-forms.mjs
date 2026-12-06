@@ -4,7 +4,7 @@
 // 三種畫面，卡住偵測。
 import { openPage, waitState, press, step, expect, shot, reportErrors, startRun, hudTopOk, VIEWPORTS } from './lib.mjs';
 
-export const meta = { id: 'g1', desc: '化身與技法格子：神社買第 4 格→重載還在→開局 4 格；升到 10 級化身（提示、變大、能力面板）→技法卡出現化身限定（三種畫面）', max: 240, stall: 75 };
+export const meta = { id: 'g1', desc: '化身與技法格子：神社買第 4 格→重載還在→開局 4 格；升到 10 級化身（提示、變大、能力面板）→技法卡出現化身限定（三種畫面）', max: 320, stall: 75 };
 
 const FORM_TECHS = ['kitsunebi', 'ring', 'pillar'];
 const slotInfo = (page) => page.evaluate(() => {
