@@ -1,17 +1,23 @@
-"""關節稽核（docs/29 第 4e 節，2026-12-05；使用者：「角色身體部位關節的部分要設定建模檢查，接合要自然」，docs/39）。
+"""關節稽核・零件版（docs/29 第 4e 節；D109，2026-12-07）。
 
-在 build.py 把身體綁上骨架、做完動畫之後、匯出之前呼叫 run()；任何一項不過就不匯出（exit 1）。
-四項（第 4 項「關節特寫圖」在 scripts/shots/joints.mjs，由 model:turnaround 一起產生）：
+使用者 2026-12-07：「我想退回以前的建模方式」＋「手臂跟手掌部分直接連接身體顯得有些怪異」。
+身體回到零件組合（每個零件整塊綁在一根骨頭上），所以第一版（一整塊網格）的「關節帶同一個網格島」「關節帶法線夾角」兩項不適用：
+零件做法的接縫本來就是兩個網格島、本來就有折線，要求它們等於要求回到一整塊身體。改成量零件做法看得到的毛病：
 
-  1. 連續：關節帶（同時被兩根骨頭影響、權重各 ≥ 0.2 的頂點）裡的頂點只在「一個」網格島上。
-     沒有任何過渡權重（零件整塊綁在一根骨頭上＝現在的拼接做法）時，改量「關節中心 10 公分內、屬於這兩根骨頭的頂點」有幾個島，
-     並且直接判不過：彎曲時一定會在接縫裂開（沒有頂點會被兩根骨頭一起拉）。
-  2. 沒有折線：關節帶內相鄰兩面的法線夾角（最大值、第 95 百分位）≤ 35°；
-     關節帶跨好幾個網格島時（球插在身體上），另外量「一個島的頂點貼到另一個島的表面」處兩邊法線的夾角——那就是接縫的折線，通常 60～90°。
-  3. 彎曲不裂不穿：每個動畫取 8 個時間點擺姿勢，量關節帶：①翻面的三角形 ②三角形面積 ÷ 靜止姿勢的面積 在 0.3～3 之間
-     ③頂點穿進身體（同一個網格島的另一側）的深度比靜止姿勢多出超過 2 公分。
-配件（燈籠、武器、鐵鍊、腰帶、草鞋…）整塊綁在一根骨頭上，不會進關節帶，所以可以是分開的網格。
-門檻放在 RULES；**不准為了過而放寬**（真的要改，在 docs/29 4e 寫原因）。
+  ① 肩：手臂的轉軸（骨頭的頭）在軀幹最上面 25% 的高度內；有一顆「肩頭」零件包住轉軸（中心離轉軸 ≤ 半徑的一半），
+     肩頭埋進軀幹的深度在半徑的 25%～90%（太淺＝浮在外面分離、太深＝整顆埋進去等於沒有）；手臂其他零件靜止時穿進軀幹 ≤ 2 公分。
+  ② 靜止下垂角：肩（轉軸）→ 手掌中心 與正下方的夾角 15°～40°（不是水平橫伸，也不是貼死在身體上）。
+  ③ 手腕：要有手腕零件，手腕半徑 < 手掌、< 上臂（量的是零件頂點到「沿手臂方向、過零件中心的直線」的平均距離）；
+     手掌不貼在身體上（離軀幹 ≥ 1 公分）。
+  ④ 動畫：每個動畫（NLA 軌）取 8 個時間點擺姿勢：肩頭仍然埋在軀幹裡（沒有縫隙）、手臂穿進軀幹 ≤ 2 公分；
+     胯：腿的零件仍然碰得到軀幹（沒有縫隙）、穿進軀幹 ≤ 2 公分。
+     「穿進」只量靜止時露在外面的頂點（靜止時就藏在軀幹裡的腿根、袖根本來就看不到，轉得更深也看不到）；
+     胯另外不算「從軀幹底面鑽進去」的（腿根收進圓肚子／衣襬底下，遊戲鏡頭在上方看不到），只算從側面、上面穿進去的。
+  ⑤ 關節特寫圖：scripts/shots/joints.mjs（model:turnaround 一起產生）。
+任何一項不過就不匯出（exit 1）。門檻放在 RULES；**不准為了過而放寬**（真的要改，在 docs/29 4e 寫原因）。
+
+用法（build.py）：names = joints.tag(b.parts) → b.join → 骨架、bind、動畫 → joints.run(ob, arm, SPEC, names, label)。
+tag() 在每個零件的頂點上記「零件編號」（網格屬性 jpart），合併之後還分得出哪個頂點是哪個零件；run() 量完就刪掉這個屬性（不匯出）。
 """
 import math
 import bpy
@@ -19,182 +25,196 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 RULES = {
-    'band_weight': 0.2,      # 關節帶：兩根骨頭的權重都 ≥ 這個
-    'fallback_radius': 0.10,  # 沒有過渡權重時，量關節中心多遠以內的頂點
-    'crease_deg': 35.0,      # 相鄰面的法線夾角上限（最大值與第 95 百分位都要 ≤）
-    'seam_gap': 0.015,       # 「貼到另一個島的表面」的距離
-    'area_ratio': (0.3, 3.0),
-    'penetration': 0.02,     # 公尺
+    'shoulder_top': 0.25,         # 肩的轉軸在軀幹最上面這個比例的高度內
+    'cap_center': 0.5,            # 肩頭中心離轉軸 ≤ 肩頭半徑 × 這個
+    'cap_overlap': (0.25, 0.9),   # 肩頭埋進軀幹的深度 ÷ 肩頭半徑
+    'hang_deg': (15.0, 40.0),     # 靜止下垂角
+    'palm_gap': 0.01,             # 手掌離軀幹至少（公尺）
+    'seam_gap': 0.005,            # 胯：腿離軀幹超過這個＝縫隙
+    'penetration': 0.02,          # 公尺
     'poses_per_anim': 8,
 }
+ATTR = 'jpart'
 
 
-def _weights(ob):
-    names = {g.index: g.name for g in ob.vertex_groups}
+def base(name):
+    return name.split('.')[0]
+
+
+def tag(parts):
+    """合併前呼叫：每個零件的頂點記上零件編號；回傳編號 → 零件名"""
+    names = []
+    for i, o in enumerate(parts):
+        a = o.data.attributes.new(ATTR, 'INT', 'POINT')
+        for d in a.data:
+            d.value = i
+        names.append(base(o.name))
+    return names
+
+
+def _bone_of(ob):
+    gi = {g.index: g.name for g in ob.vertex_groups}
     out = []
     for v in ob.data.vertices:
-        w = {names[g.group]: g.weight for g in v.groups if g.weight > 0}
-        s = sum(w.values())
-        out.append({k: x / s for k, x in w.items()} if s > 0 else {})
+        best = max(v.groups, key=lambda g: g.weight, default=None)
+        out.append(gi[best.group] if best else None)
     return out
 
 
-def _islands(me):
-    parent = list(range(len(me.vertices)))
-
-    def find(a):
-        while parent[a] != a:
-            parent[a] = parent[parent[a]]
-            a = parent[a]
-        return a
-    for e in me.edges:
-        a, b = find(e.vertices[0]), find(e.vertices[1])
-        if a != b:
-            parent[a] = b
-    return [find(i) for i in range(len(me.vertices))]
-
-
-def _tri_list(me):
-    tris = []
+def _tris(me):
+    out = []
     for p in me.polygons:
         vs = list(p.vertices)
         for k in range(1, len(vs) - 1):
-            tris.append((vs[0], vs[k], vs[k + 1]))
-    return tris
+            out.append((vs[0], vs[k], vs[k + 1]))
+    return out
 
 
-def _normal(a, b, c):
-    n = (b - a).cross(c - a)
-    return n.normalized() if n.length > 1e-12 else Vector((0, 0, 0)), n.length / 2
+def _signed(bvhs, p, normal=False):
+    """p 到軀幹表面的有號距離（外面正、裡面負）。bvhs：每個封閉零件一棵；單一零件用最近那一面的法線判斷內外，聯集取最小值。
+    normal=True 時另外回傳最近那一面的法線"""
+    best, bn = 1e9, Vector((0, 0, 1))
+    for bvh in bvhs:
+        loc, n, _, d = bvh.find_nearest(p)
+        if loc is not None:
+            sd = d if (p - loc).dot(n) >= 0 else -d
+            if sd < best:
+                best, bn = sd, n
+    return (best, bn) if normal else best
 
 
-def _inside_depth(bvh, p):
-    """p 在封閉網格裡面嗎（往 +X 射線的交點數是奇數）；在裡面就回傳到表面的大約距離（六個方向第一個交點的最小值），否則 0"""
-    hits, o, d = 0, p.copy(), Vector((1, 0.0013, 0.0007)).normalized()
-    for _ in range(32):
-        h = bvh.ray_cast(o, d)
-        if h[0] is None:
-            break
-        hits += 1
-        o = h[0] + d * 1e-5
-    if hits % 2 == 0:
+def _group_radius(P, idx, axis):
+    """零件群組的半徑：頂點到「沿 axis、過群組中心的直線」的平均距離"""
+    if not idx:
         return 0.0
-    best = 1e9
-    for dd in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
-        h = bvh.ray_cast(p, Vector(dd))
-        if h[0] is not None:
-            best = min(best, h[3])
-    return 0.0 if best == 1e9 else best
+    c = _centroid(P, idx)
+    return sum(((P[i] - c) - axis * (P[i] - c).dot(axis)).length for i in idx) / len(idx)
 
 
-def _pct(xs, q):
-    if not xs:
-        return 0.0
-    s = sorted(xs)
-    return s[min(len(s) - 1, int(round(q * (len(s) - 1))))]
+def _centroid(P, idx):
+    return sum((P[i] for i in idx), Vector()) / len(idx)
 
 
-def _tracks(arm):
-    ad = arm.animation_data
-    return [t for t in ad.nla_tracks] if ad else []
-
-
-def audit_joints(ob, arm, joints):
-    """ob：綁好骨架的身體網格（合併後，有 Armature 修飾器）；arm：骨架；joints：[(名稱, 骨頭A, 骨頭B)]，B 的頭 = 關節中心。
-    回傳 (problems, rows)；rows：每個關節一列數字（給報告與 docs）。"""
+def audit_joints(ob, arm, spec, names):
     me = ob.data
     mw = ob.matrix_world
-    W = _weights(ob)
-    isl = _islands(me)
+    part = [d.value for d in me.attributes[ATTR].data]
+    pname = [names[k] for k in part]
+    bone = _bone_of(ob)
     rest = [mw @ v.co for v in me.vertices]
-    tris = _tri_list(me)
-    vtris = [[] for _ in rest]
-    for ti, t in enumerate(tris):
-        for v in t:
-            vtris[v].append(ti)
-    rest_n = [_normal(rest[a], rest[b], rest[c]) for a, b, c in tris]
-    # 頂點法線（靜止）
-    vn = [Vector((0, 0, 0)) for _ in rest]
-    for (a, b, c), (n, ar) in zip(tris, rest_n):
-        for v in (a, b, c):
-            vn[v] += n * ar
-    vn = [n.normalized() if n.length > 0 else Vector((0, 0, 1)) for n in vn]
-    # 每個網格島自己的 BVH（量穿入用）
-    by_isl = {}
-    for ti, t in enumerate(tris):
-        by_isl.setdefault(isl[t[0]], []).append(ti)
+    tris = _tris(me)
+    torso_set = set(spec['torso'])
+    torso_tris = {}
+    for t in tris:
+        if pname[t[0]] in torso_set:
+            torso_tris.setdefault(part[t[0]], []).append(t)
+    torso_v = [i for i, n in enumerate(pname) if n in torso_set]
+    zlo, zhi = min(rest[i].z for i in torso_v), max(rest[i].z for i in torso_v)
 
-    problems, rows, bands = [], [], {}
-    for name, A, B in joints:
-        bw = RULES['band_weight']
-        band = [i for i, w in enumerate(W) if w.get(A, 0) >= bw and w.get(B, 0) >= bw]
-        blended = bool(band)
-        if not blended:
-            piv = arm.matrix_world @ arm.data.bones[B].head_local
-            band = [i for i, w in enumerate(W) if w and max(w, key=w.get) in (A, B) and (rest[i] - piv).length <= RULES['fallback_radius']]
-        islands = sorted(set(isl[i] for i in band))
-        bset = set(band)
-        # 2. 折線：關節帶內的相鄰面
-        angles = []
-        worst_at = None
-        for e in me.edges:
-            a, b = e.vertices
-            if a not in bset or b not in bset:
-                continue
-            fs = [ti for ti in vtris[a] if b in tris[ti]]
-            if len(fs) == 2:
-                n1, n2 = rest_n[fs[0]][0], rest_n[fs[1]][0]
-                if n1.length and n2.length:
-                    ang = math.degrees(n1.angle(n2))
-                    if not angles or ang > max(angles):
-                        worst_at = (rest[a] + rest[b]) / 2
-                    angles.append(ang)
-        # 跨島的接縫：一個島的頂點貼到另一個島的表面
-        seam = []
-        if len(islands) > 1:
-            for k in islands:
-                others = [ti for j in islands if j != k for ti in by_isl.get(j, [])]
-                if not others:
-                    continue
-                bvh = BVHTree.FromPolygons(rest, [tris[ti] for ti in others], all_triangles=True)
-                for i in band:
-                    if isl[i] != k:
-                        continue
-                    hit = bvh.find_nearest(rest[i])
-                    if hit[0] is not None and hit[3] <= RULES['seam_gap']:
-                        seam.append(math.degrees(vn[i].angle(hit[1])))
-        allang = angles + seam
-        rows.append({'關節': name, '骨頭': f'{A}→{B}', '過渡權重': blended, '關節帶頂點': len(band), '網格島數': len(islands),
-                     '夾角最大': round(max(allang), 1) if allang else 0.0, '夾角P95': round(_pct(allang, 0.95), 1),
-                     '接縫折線（跨島）最大': round(max(seam), 1) if seam else 0.0})
-        if angles and max(angles) > RULES['crease_deg'] and worst_at is not None:
-            rows[-1]['折線位置'] = f'({worst_at.x:.2f}, {worst_at.y:.2f}, {worst_at.z:.2f})'  # 修的時候知道從哪裡下手
-        bands[name] = (band, blended)
+    def bvh_of(P):
+        # 軀幹常是好幾顆互相重疊的零件（河童：身體＋肚子＋殼）：每個零件各一棵，有號距離取最小值（聯集）
+        return [BVHTree.FromPolygons(P, ts, all_triangles=True) for ts in torso_tris.values()]
 
-    # 3. 彎曲：每個動畫 8 個姿勢
-    tracks = _tracks(arm)
-    dg = bpy.context.evaluated_depsgraph_get()
-    sc = bpy.context.scene
+    def sel(names_, b):
+        s = set(names_)
+        return [i for i in range(len(rest)) if pname[i] in s and bone[i] == b]
+
+    problems, rows = [], []
+    tb = bvh_of(rest)
+    arms = []
+    for j in spec.get('arms', []):
+        n, b = j['name'], j['bone']
+        head = arm.matrix_world @ arm.data.bones[b].head_local
+        cap, up, wr, pa = (sel(j.get(k, []), b) for k in ('cap', 'upper', 'wrist', 'palm'))
+        body = up + wr + pa
+        row = {'關節': n}
+        # ① 肩
+        top = zhi - RULES['shoulder_top'] * (zhi - zlo)
+        row['肩高'] = f'{head.z:.3f}（軀幹 {zlo:.2f}～{zhi:.2f}，要 ≥ {top:.3f}）'
+        if not (top <= head.z <= zhi + 0.02):
+            problems.append(f'{n}：手臂的轉軸在 {head.z:.3f} 公尺，不在軀幹最上面 25%（{top:.3f}～{zhi:.3f}）——手臂要從肩膀長出來，不是腰側')
+        capr = 0.0
+        if not cap:
+            problems.append(f'{n}：沒有肩頭（一顆圓圓的零件包住手臂的轉軸、蓋住接縫）')
+        else:
+            cc = _centroid(rest, cap)
+            capr = sum((rest[i] - cc).length for i in cap) / len(cap)
+            off = (cc - head).length
+            ov = capr - _signed(tb, cc)
+            row['肩頭'] = f'半徑 {capr:.3f}、離轉軸 {off:.3f}、埋進軀幹 {ov / capr:.0%}'
+            if off > RULES['cap_center'] * capr:
+                problems.append(f'{n}：肩頭中心離手臂轉軸 {off:.3f} 公尺（上限 半徑×{RULES["cap_center"]} = {RULES["cap_center"] * capr:.3f}）——擺動時肩頭會滑開')
+            lo, hi = RULES['cap_overlap']
+            if not lo * capr <= ov <= hi * capr:
+                problems.append(f'{n}：肩頭埋進軀幹 {ov / capr:.0%}（要 {lo:.0%}～{hi:.0%}）——' + ('太淺，和身體分開' if ov < lo * capr else '太深，整顆埋進身體'))
+        rest_pen, ri = max(((-_signed(tb, rest[i]), i) for i in body), default=(0.0, None))
+        row['靜止穿入（公分）'] = round(max(0.0, rest_pen) * 100, 1)
+        if rest_pen > RULES['penetration']:
+            q = rest[ri]
+            problems.append(f'{n}：手臂靜止時就穿進軀幹 {rest_pen * 100:.1f} 公分（上限 {RULES["penetration"] * 100:.0f}；{pname[ri]} ({q.x:.2f}, {q.y:.2f}, {q.z:.2f})）')
+        # ② 下垂角
+        if pa:
+            d = _centroid(rest, pa) - head
+            ang = math.degrees(math.acos(max(-1.0, min(1.0, -d.z / max(d.length, 1e-9)))))
+            row['下垂角'] = round(ang, 1)
+            lo, hi = RULES['hang_deg']
+            if not lo <= ang <= hi:
+                problems.append(f'{n}：靜止時手臂和正下方夾 {ang:.0f}°（要 {lo:.0f}°～{hi:.0f}°：' + ('貼著身體' if ang < lo else '往外橫伸／舉起來') + '）')
+            ax = d.normalized()
+            # ③ 手腕
+            ru, rw, rp = (_group_radius(rest, g, ax) for g in (up, wr, pa))
+            row['半徑 上臂／手腕／手掌'] = f'{ru:.3f}／{rw:.3f}／{rp:.3f}'
+            if not wr:
+                problems.append(f'{n}：沒有手腕（上臂直接接一顆球當手）——要有比上臂、手掌細的手腕')
+            elif not (rw < rp and rw < ru):
+                problems.append(f'{n}：手腕半徑 {rw:.3f} 不比手掌 {rp:.3f}、上臂 {ru:.3f} 細')
+            gap = min(_signed(tb, rest[i]) for i in pa)
+            row['手掌離軀幹'] = round(gap, 3)
+            if gap < RULES['palm_gap']:
+                problems.append(f'{n}：手掌貼在身體上（離軀幹 {gap:.3f} 公尺，要 ≥ {RULES["palm_gap"]}）')
+        else:
+            problems.append(f'{n}：找不到手掌零件')
+        arms.append((j, cap, body, capr, {i: -_signed(tb, rest[i]) for i in body}))
+        rows.append(row)
+    hips = []
+    for j in spec.get('hips', []):
+        n, b = j['name'], j['bone']
+        lv = sel(j['parts'], b)
+        if not lv:
+            problems.append(f'{n}：找不到腿的零件')
+            continue
+        hips.append((j, lv, {i: -_signed(tb, rest[i]) for i in lv}))
+        rows.append({'關節': n})
+
+    # ④ 動畫：每個 NLA 軌取 8 個姿勢
+    ad = arm.animation_data
+    tracks = list(ad.nla_tracks) if ad else []
     saved = [t.mute for t in tracks]
-    worst = {name: {'翻面': 0, '面積比最小': 1.0, '面積比最大': 1.0, '穿入最大（公分）': 0.0} for name, _, _ in joints}
-    rest_depth = {}
-    isl_bvh_rest = {k: BVHTree.FromPolygons(rest, [tris[ti] for ti in ts], all_triangles=True) for k, ts in by_isl.items()}
+    sc = bpy.context.scene
+    worst = {r['關節']: {'穿入': 0.0, '縫隙': 0.0, '穿入位置': '', '縫隙位置': ''} for r in rows}
 
-    def depth_against(bvhs, i, p, n):
-        q = p + n * 0.001
-        return max((_inside_depth(t, q) for k, t in bvhs.items()), default=0.0)
-
-    for name, (band, _) in bands.items():
-        for i in band:
-            rest_depth[(name, i)] = depth_against(isl_bvh_rest, i, rest[i], vn[i])
+    def deeper(w, P, idx, rp, where, under_ok=False):
+        # 只量靜止時看得到（在軀幹外面）的頂點：靜止時就藏在軀幹裡的腿根、袖根，轉進更深的地方也看不到，不是穿模。
+        # under_ok（胯）：從軀幹「底面」（最近那一面朝下）鑽進去的不算——腿往前後擺時腿根收進圓肚子／衣襬底下是正常的，遊戲鏡頭在上方看不到
+        for i in idx:
+            if rp[i] > 0:
+                continue
+            dd, n = _signed(bv, P[i], True)
+            dd = -dd
+            if under_ok and n.z < -0.5:
+                continue
+            if dd > w['穿入']:
+                w['穿入'], w['穿入位置'] = dd, where + f' ({rest[i].x:.2f}, {rest[i].y:.2f}, {rest[i].z:.2f})'
     poses = 0
-    for ti_, tr in enumerate(tracks):
+    for tr in tracks:
         for t in tracks:
             t.mute = t is not tr
         st = tr.strips[0]
         f0, f1 = st.frame_start, st.frame_end
         for k in range(RULES['poses_per_anim']):
             f = f0 + (f1 - f0) * k / RULES['poses_per_anim']
+            for pb in arm.pose.bones:  # 這個動畫沒動到的骨頭回到靜止姿勢（遊戲裡一次只播一個動畫；不重設會留著上一個動畫的姿勢）
+                pb.location, pb.rotation_euler = (0, 0, 0), (0, 0, 0)
             sc.frame_set(int(f), subframe=f - int(f))
             dg = bpy.context.evaluated_depsgraph_get()
             ev = ob.evaluated_get(dg)
@@ -202,85 +222,47 @@ def audit_joints(ob, arm, joints):
             P = [mw @ v.co for v in em.vertices]
             ev.to_mesh_clear()
             poses += 1
-            # 每根骨頭的變形矩陣（旋轉部分）：算「這個面應該朝哪」
-            R = {pb.name: (pb.matrix @ pb.bone.matrix_local.inverted()).to_3x3() for pb in arm.pose.bones}
-            pn = [Vector((0, 0, 0)) for _ in P]
-            for (a, b, c) in tris:
-                n, ar = _normal(P[a], P[b], P[c])
-                for v in (a, b, c):
-                    pn[v] += n * ar
-            pn = [n.normalized() if n.length > 0 else Vector((0, 0, 1)) for n in pn]
-            isl_bvh = None
-            for name, (band, _) in bands.items():
-                bset = set(band)
-                tset = set(ti for i in band for ti in vtris[i])
-                wv = worst[name]
-                for ti in tset:
-                    a, b, c = tris[ti]
-                    n0, a0 = rest_n[ti]
-                    if a0 < 1e-10:
-                        continue
-                    n1, a1 = _normal(P[a], P[b], P[c])
-                    exp = Vector((0, 0, 0))
-                    for v in (a, b, c):
-                        for bn, w in W[v].items():
-                            if bn in R:
-                                exp += (R[bn] @ n0) * w
-                    if exp.length and n1.dot(exp) < 0:
-                        wv['翻面'] += 1
-                    r = a1 / a0
-                    wv['面積比最小'] = min(wv['面積比最小'], r)
-                    wv['面積比最大'] = max(wv['面積比最大'], r)
-                if isl_bvh is None:
-                    isl_bvh = {k: BVHTree.FromPolygons(P, [tris[ti] for ti in ts], all_triangles=True) for k, ts in by_isl.items()}
-                for i in bset:
-                    d = depth_against(isl_bvh, i, P[i], pn[i]) - rest_depth[(name, i)]
-                    if d * 100 > wv['穿入最大（公分）']:
-                        wv['穿入最大（公分）'] = d * 100
-                        # 最深的那一點在哪（靜止姿勢的座標）、哪個動畫的第幾格：修的時候知道從哪裡下手
-                        wv['穿入位置'] = f'{tr.name}@{f:.0f} ({rest[i].x:.2f}, {rest[i].y:.2f}, {rest[i].z:.2f})'
+            bv = bvh_of(P)
+            where = f'{tr.name}@{f:.0f}'
+            for j, cap, body, capr, rp in arms:
+                w = worst[j['name']]
+                if cap:
+                    ov = capr - _signed(bv, _centroid(P, cap))
+                    if ov <= 0 and -ov > w['縫隙']:
+                        w['縫隙'], w['縫隙位置'] = -ov, where
+                deeper(w, P, body, rp, where)
+            for j, lv, rp in hips:
+                w = worst[j['name']]
+                g = min(_signed(bv, P[i]) for i in lv)
+                if g > RULES['seam_gap'] and g > w['縫隙']:
+                    w['縫隙'], w['縫隙位置'] = g, where
+                deeper(w, P, lv, rp, where, under_ok=True)
     for t, m in zip(tracks, saved):
         t.mute = m
     sc.frame_set(1)
-
-    lo, hi = RULES['area_ratio']
     for row in rows:
-        w = worst[row['關節']]
-        row.update({k: (round(v, 2) if isinstance(v, float) else v) for k, v in w.items() if k != '穿入位置'})
-        if w.get('穿入位置') and w['穿入最大（公分）'] > RULES['penetration'] * 100:
-            row['穿入位置'] = w['穿入位置']
-        row['姿勢數'] = poses
         n = row['關節']
-        if row['關節帶頂點'] == 0:
-            problems.append(f'{n}：找不到關節帶的頂點（骨頭名稱對嗎？）')
-            continue
-        if not row['過渡權重']:
-            problems.append(f'{n}：沒有過渡權重（每個零件整塊綁在一根骨頭上）——彎曲時接縫一定會裂開；關節中心 10 公分內有 {row["網格島數"]} 個網格島')
-        elif row['網格島數'] != 1:
-            problems.append(f'{n}：關節帶跨 {row["網格島數"]} 個網格島（要 1 個：身體、手腳、脖子要是同一塊連續的網格）')
-        if row['夾角最大'] > RULES['crease_deg'] or row['夾角P95'] > RULES['crease_deg']:
-            problems.append(f'{n}：關節帶有折線——相鄰面的法線夾角最大 {row["夾角最大"]}°、第 95 百分位 {row["夾角P95"]}°（上限 {RULES["crease_deg"]:.0f}°）' + (f'；跨島接縫 {row["接縫折線（跨島）最大"]}°' if row['接縫折線（跨島）最大'] else ''))
-        if row['翻面']:
-            problems.append(f'{n}：彎曲時有 {row["翻面"]} 個三角形翻面')
-        if not lo <= row['面積比最小'] or row['面積比最大'] > hi:
-            problems.append(f'{n}：彎曲時三角形面積變成靜止的 {row["面積比最小"]}～{row["面積比最大"]} 倍（要在 {lo}～{hi}：太小擠成一團、太大撕開）')
-        if row['穿入最大（公分）'] > RULES['penetration'] * 100:
-            problems.append(f'{n}：彎曲時頂點穿進身體 {row["穿入最大（公分）"]} 公分（上限 {RULES["penetration"] * 100:.0f}）')
+        w = worst[n]
+        row['姿勢數'] = poses
+        row['動畫穿入（公分）'] = round(w['穿入'] * 100, 1)
+        row['動畫縫隙（公分）'] = round(w['縫隙'] * 100, 1)
+        if w['縫隙'] > 0:
+            problems.append(f'{n}：動畫時接縫裂開 {w["縫隙"] * 100:.1f} 公分（{w["縫隙位置"]}）')
+        if w['穿入'] > RULES['penetration']:
+            problems.append(f'{n}：動畫時穿進軀幹 {w["穿入"] * 100:.1f} 公分（上限 {RULES["penetration"] * 100:.0f}；{w["穿入位置"]}）')
     return problems, rows
 
 
-def run(ob, arm, joints, label, strict=True, pending=None):
-    """pending：還沒輪到重做的模型（寫原因）：照樣量、照樣印紅字，但不擋匯出。清單在 build.py 的 JOINTS_PENDING，單元測試守著不准變多。"""
-    problems, rows = audit_joints(ob, arm, joints)
-    print(f'── 關節稽核（docs/29 4e）：{label} ──')
+def run(ob, arm, spec, names, label, strict=True, pending=None):
+    """pending：還沒輪到改的模型（寫原因）：照樣量、印紅字，但不擋匯出。清單在 build.py 的 JOINTS_PENDING，單元測試守著只准變少"""
+    problems, rows = audit_joints(ob, arm, spec, names)
+    ob.data.attributes.remove(ob.data.attributes[ATTR])  # 只給稽核用，不匯出
+    print(f'── 關節稽核・零件版（docs/29 4e）：{label} ──')
     for r in rows:
         print('   ' + '、'.join(f'{k} {v}' for k, v in r.items()))
     for p in problems:
         print(f'   ✗ {p}')
-    if problems and pending:
-        print(f'   結果：✗ 不通過（{len(problems)} 項）——暫不擋匯出：{pending}')
-    else:
-        print(f'   結果：{"✗ 不通過（" + str(len(problems)) + " 項）" if problems else "✓ 通過"}')
+    print(f'   結果：{"✗ 不通過（" + str(len(problems)) + " 項）" if problems else "✓ 通過"}' + (f'——暫不擋匯出：{pending}' if problems and pending else ''))
     if problems and strict and not pending:
         raise SystemExit(1)
     return problems, rows
