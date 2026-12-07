@@ -136,3 +136,13 @@ def cyl_about(origin, axis, t0, t1):
         h = d.dot(axis)
         return (a / (2 * math.pi)) % 1.0, (t1 - h) / (t1 - t0)
     return f
+def ring_on_body(bvh, z, lift, n=24, sq=1.0):
+    pts = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        d = Vector((math.cos(a), math.sin(a) * sq, 0))
+        p, _ = surf(bvh, Vector((0, 0, z)) + d * 0.6, -d, lift)
+        pts.append(p)
+    return pts
+
+

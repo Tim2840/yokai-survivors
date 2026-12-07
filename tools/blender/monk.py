@@ -14,7 +14,7 @@ import sdfbody
 import clay
 from lib import Builder
 from atlas import CHOCHIN as CA, rect_uv
-from shapes import body_bvh, head_proxy, hug_decal, mark_no_ao, cyl_about
+from shapes import body_bvh, head_proxy, hug_decal, mark_no_ao, cyl_about, ring_on_body, surf, tube
 
 ROBE_PROF = [(0.28, 0.2), (0.325, 0.24), (0.315, 0.32), (0.27, 0.44), (0.205, 0.57), (0.115, 0.64)]  # v102 的僧衣輪廓（半徑, 高度）
 HEM_Z = 0.205      # 僧衣下緣（白襪在下面）
@@ -120,14 +120,20 @@ def build(M, form=0):
     b.parts.append(head)
     hb = body_bvh(head)
     # ── 僧衣的配件（v102）：下襬滾邊、腰帶＋背後蝴蝶結、白色交領 ──
-    b.torus('hem', 0.322, 0.024, (0, 0, 0.212), trim, 'body', seg=22, tube=3)
-    b.torus('sash', 0.286, 0.032, (0, 0, 0.4), SASH, 'body', seg=20, tube=3, scale=(1, 1, 1.15))
+    # 下襬滾邊、腰帶：沿著實際的身體表面繞一圈（v102 的 torus 半徑是照舊的僧衣輪廓；一整塊身體的表面稍微不同，固定半徑的圈會被埋進去一半）
+    torso = body_bvh(body, {'body'})
+    tube(b, 'hem', ring_on_body(torso, 0.212, 0.012, n=16), 0.024, trim, 'body', seg=4, closed=True)
+    tube(b, 'sash', ring_on_body(torso, 0.4, 0.02, n=16), 0.034, SASH, 'body', seg=4, closed=True)
     for sx in (-1, 1):
         b.sphere('loop', 0.07, (sx * 0.085, 0.3, 0.42), SASH, 'body', scale=(1.2, 0.5, 0.85), rot=(0, sx * 0.3, 0), seg=7, rings=4)
         b.box('tail', (0.06, 0.025, 0.17), (sx * 0.05, 0.31, 0.3), SASH, 'body', rot=(0.15, 0, sx * 0.2))
     b.sphere('knotc', 0.04, (0, 0.305, 0.415), '#d06f2a', 'body', seg=8, rings=5)
+    # 白色交領：v102 的兩條斜線（左右肩 → 胸前交叉），每一點從前面射到實際的身體表面再浮出來（固定位置的 rod 被變胖的衣領口埋住）
+    fwd = Vector((0, 1, 0))
     for sx in (-1, 1):
-        rod(b, 'collar', (sx * 0.12, -0.11, 0.635), (-sx * 0.025, -0.268, 0.43), 0.04, 0.034, WHITE, 'body', seg=8)
+        a0, a1 = Vector((sx * 0.12, -0.11, 0.635)), Vector((-sx * 0.025, -0.268, 0.43))
+        pts = [surf(torso, Vector((p.x, -0.6, p.z)), fwd, 0.03 + (0.006 if sx > 0 else 0.0))[0] for p in (a0 + (a1 - a0) * (k / 4) for k in range(5))]
+        tube(b, 'collar', pts, 0.036, WHITE, 'body', seg=5, rs=[1.1, 1.0, 1.0, 0.95, 0.9])
     # 袖口的滾邊（蓋住袖子與手的顏色交界）
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
         d = (hand_c(sx) - shoulder(sx)).normalized()
