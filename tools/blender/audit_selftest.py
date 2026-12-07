@@ -58,38 +58,41 @@ for want in ('頭髮不連續', '頭髮太厚', '眼距不對', '嘴和眼睛上
     print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
     ok = ok and hit
 
-# ── 關節稽核・零件版（docs/29 4e，D109）：從肩膀長出來的手臂要過；腰側橫插一截管子＋一顆球的手臂（main 上 v102 的做法）要被抓到 ──
+# ── 關節稽核・零件版（docs/29 4e，D109 第三版）：胸口上緣長出來、大而扁的肩頭深深嵌進去、一條漸細的手臂、手掌包住手腕 → 要過；
+#    上一版（肩頭頂在頭兩側、小圓肩頭只嵌一半、上臂和細手腕兩段圓柱、手掌只碰到手腕）→ 要抓到 ──
 import math  # noqa: E402
 from mathutils import Vector  # noqa: E402
 import joints  # noqa: E402
 
-SPEC = {'torso': ['torso'], 'arms': [{'name': n, 'bone': bn, 'cap': ['cap'], 'upper': ['upper'], 'wrist': ['wrist'], 'palm': ['palm']}
-                                      for n, bn in (('左肩', 'armL'), ('右肩', 'armR'))], 'hips': []}
+SPEC = {'torso': ['torso'], 'head': ['head'], 'arms': [{'name': n, 'bone': bn, 'cap': ['cap'], 'upper': ['upper'], 'wrist': ['wrist'], 'palm': ['palm']}
+                                                      for n, bn in (('左肩', 'armL'), ('右肩', 'armR'))], 'hips': []}
 
 
 def body(good):
     lib.reset()
     b = Builder()
-    b.sphere('torso', 0.2, (0, 0, 0.32), SKIN, 'body', seg=24, rings=16)
+    b.sphere('torso', 0.2, (0, 0, 0.32), SKIN, 'body', seg=24, rings=16)  # 軀幹 0.12～0.52
+    b.sphere('head', 0.2, (0, 0, 0.7), SKIN, 'head', seg=20, rings=12)    # 頭下緣 0.5 → 肩要在 0.40～0.44
     piv = {}
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
         if good:
-            sh = Vector((sx * 0.2, 0, 0.46))  # 軀幹最上面 25%（0.42～0.52）
-            dr = Vector((sx * math.sin(math.radians(28)), -0.05, -math.cos(math.radians(28)))).normalized()
-            b.sphere('cap', 0.06, tuple(sh), SKIN, bone, seg=12, rings=8)
-            ln, pl = 0.13, 0.21
+            sh = Vector((sx * 0.175, 0, 0.43))
+            dr = Vector((sx * math.sin(math.radians(37)), -0.05, -math.cos(math.radians(37)))).normalized()
+            rot = tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler())
+            b.sphere('cap', 1.0, tuple(sh - Vector((sx * 0.025, 0, 0.008))), SKIN, bone, scale=(0.03, 0.07, 0.06), seg=12, rings=8)
+            b.lathe('upper', [(0.045, 0.0), (0.042, 0.06), (0.036, 0.13)], tuple(sh), SKIN, bone, seg=12, rot=rot)
+            b.sphere('palm', 0.045, tuple(sh + dr * (0.13 + 0.05 - 0.042)), SKIN, bone, scale=(1, 0.88, 1.1), rot=rot, seg=10, rings=7)
         else:
-            sh = Vector((sx * 0.17, 0, 0.33))  # 腰側、水平橫伸、沒有肩頭、沒有手腕、手掌貼身體
-            dr = Vector((sx, 0, -0.25)).normalized()
-            ln, pl = 0.1, 0.09
-        piv[bone] = sh
-        a0, a1 = sh + dr * (0.03 if good else 0.0), sh + dr * ln
-        rot = tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler())
-        b.cone('upper', 0.05, 0.05, (a1 - a0).length, tuple((a0 + a1) / 2), SKIN, bone, rot=rot, seg=10)
-        if good:
+            sh = Vector((sx * 0.2, 0, 0.5))  # 上一版：頂在頭兩側、小圓肩頭、上臂＋細手腕兩段、手掌只碰到手腕
+            dr = Vector((sx * math.sin(math.radians(30)), -0.05, -math.cos(math.radians(30)))).normalized()
+            rot = tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler())
+            b.sphere('cap', 0.06, tuple(sh), SKIN, bone, seg=12, rings=8)
+            a0, a1 = sh + dr * 0.04, sh + dr * 0.13
+            b.cone('upper', 0.05, 0.05, (a1 - a0).length, tuple((a0 + a1) / 2), SKIN, bone, rot=rot, seg=10)
             w0, w1 = a1 - dr * 0.01, a1 + dr * 0.04
             b.cone('wrist', 0.025, 0.025, (w1 - w0).length, tuple((w0 + w1) / 2), SKIN, bone, rot=rot, seg=8)
-        b.sphere('palm', 0.045 if good else 0.06, tuple(sh + dr * pl), SKIN, bone, seg=10, rings=7)
+            b.sphere('palm', 0.045, tuple(sh + dr * 0.21), SKIN, bone, seg=10, rings=7)
+        piv[bone] = sh
     names = joints.tag(b.parts)
     ob = b.join('Body')
     arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.5), 'root'),
@@ -101,11 +104,11 @@ def body(good):
 
 
 p, rows = joints.audit_joints(*body(True))
-print('從肩膀長出來的手臂：', [(r['關節'], r.get('下垂角'), r.get('肩頭')) for r in rows], '→', '通過' if not p else p)
+print('新做法的手臂：', [(r['關節'], r.get('肩高'), r.get('肩頭'), r.get('手腕／手掌')) for r in rows], '→', '通過' if not p else p)
 ok = ok and not p
 p, rows = joints.audit_joints(*body(False))
-print('腰側橫插的手臂：', [(r['關節'], r.get('下垂角'), r.get('手掌離軀幹')) for r in rows])
-for want in ('不在軀幹最上面', '沒有肩頭', '往外橫伸', '沒有手腕', '手掌貼在身體上', '靜止時就穿進軀幹'):
+print('上一版的手臂：', [(r['關節'], r.get('肩頭'), r.get('手臂外輪廓（公分）')) for r in rows])
+for want in ('太高', '嵌進軀幹', '不是連續漸細', '手腕太細', '手腕要插進手掌'):
     hit = any(want in x for x in p)
     print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
     ok = ok and hit

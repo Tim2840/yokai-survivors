@@ -4,11 +4,12 @@
 身體回到零件組合（每個零件整塊綁在一根骨頭上），所以第一版（一整塊網格）的「關節帶同一個網格島」「關節帶法線夾角」兩項不適用：
 零件做法的接縫本來就是兩個網格島、本來就有折線，要求它們等於要求回到一整塊身體。改成量零件做法看得到的毛病：
 
-  ① 肩：手臂的轉軸（骨頭的頭）在軀幹最上面 25% 的高度內；有一顆「肩頭」零件包住轉軸（中心離轉軸 ≤ 半徑的一半），
-     肩頭埋進軀幹的深度在半徑的 25%～90%（太淺＝浮在外面分離、太深＝整顆埋進去等於沒有）；手臂其他零件靜止時穿進軀幹 ≤ 2 公分。
+  ① 肩（D109 第三版，使用者：「肩膀太高像在聳肩、肩膀與身體像兩個分開的零件」）：手臂的轉軸在「頭的下緣往下 15%～25% 軀幹高度」（胸口上緣）；
+     有一個肩頭零件包住轉軸（中心離轉軸 ≤ 半徑的一半），肩頭的頂點 60%～92% 在軀幹裡（大而扁、深深嵌進去；整顆埋掉等於沒有）；
+     肩頭以外的手臂靜止時穿進軀幹 ≤ 2 公分（手臂根部沿手臂方向還在肩頭範圍內的不算：那是設計上嵌進去的）。
   ② 靜止下垂角：肩（轉軸）→ 手掌中心 與正下方的夾角 15°～40°（不是水平橫伸，也不是貼死在身體上）。
-  ③ 手腕：要有手腕零件，手腕半徑 < 手掌、< 上臂（量的是零件頂點到「沿手臂方向、過零件中心的直線」的平均距離）；
-     手掌不貼在身體上（離軀幹 ≥ 1 公分）。
+  ③ 手臂是一條連續漸細的管子：沿手臂分 10 段量外輪廓半徑，相鄰兩段差 ≤ 20%（幾段圓柱拼起來會在接縫跳一階）；
+     手腕（手臂末端那一段）半徑是手掌的 75%～85%；手掌包住手腕末端（重疊 ≥ 手腕半徑）；手掌不貼在身體上（離軀幹 ≥ 1 公分）。
   ④ 動畫：每個動畫（NLA 軌）取 8 個時間點擺姿勢：肩頭仍然埋在軀幹裡（沒有縫隙）、手臂穿進軀幹 ≤ 2 公分；
      胯：腿的零件仍然碰得到軀幹（沒有縫隙）、穿進軀幹 ≤ 2 公分。
      「穿進」只量靜止時露在外面的頂點（靜止時就藏在軀幹裡的腿根、袖根本來就看不到，轉得更深也看不到）；
@@ -25,9 +26,12 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 RULES = {
-    'shoulder_top': 0.25,         # 肩的轉軸在軀幹最上面這個比例的高度內
+    'shoulder_band': (0.15, 0.25),  # 肩的轉軸在「頭的下緣」往下 這個比例 × 軀幹高度 的範圍內（D109 第三版：太高像聳肩）
     'cap_center': 0.5,            # 肩頭中心離轉軸 ≤ 肩頭半徑 × 這個
-    'cap_overlap': (0.25, 0.9),   # 肩頭埋進軀幹的深度 ÷ 肩頭半徑
+    'cap_embed': (0.6, 0.92),     # 肩頭的頂點有幾成在軀幹裡（大而扁、深深嵌進去；整顆埋掉就等於沒有）
+    'tube_step': 0.2,             # 手臂（肩→上臂→手腕）沿著手臂每一段的外輪廓半徑，相鄰兩段差 ≤ 這個比例
+    'tube_bins': 10,
+    'wrist_palm': (0.75, 0.85),   # 手腕半徑 ÷ 手掌半徑
     'hang_deg': (15.0, 40.0),     # 靜止下垂角
     'palm_gap': 0.01,             # 手掌離軀幹至少（公尺）
     'seam_gap': 0.005,            # 胯：腿離軀幹超過這個＝縫隙
@@ -122,59 +126,108 @@ def audit_joints(ob, arm, spec, names):
     problems, rows = [], []
     tb = bvh_of(rest)
     arms = []
+    hv = [i for i, nm in enumerate(pname) if nm in set(spec.get('head', ['head']))]
+    hbot = min(rest[i].z for i in hv) if hv else None
     for j in spec.get('arms', []):
         n, b = j['name'], j['bone']
         head = arm.matrix_world @ arm.data.bones[b].head_local
         cap, up, wr, pa = (sel(j.get(k, []), b) for k in ('cap', 'upper', 'wrist', 'palm'))
-        body = up + wr + pa
+        palm_main = sel(j.get('palm', [])[:1], b)
+        tube = up + [i for i in wr if i not in set(up)]
+        body = tube + pa
         row = {'關節': n}
-        # ① 肩
-        top = zhi - RULES['shoulder_top'] * (zhi - zlo)
-        row['肩高'] = f'{head.z:.3f}（軀幹 {zlo:.2f}～{zhi:.2f}，要 ≥ {top:.3f}）'
-        if not (top <= head.z <= zhi + 0.02):
-            problems.append(f'{n}：手臂的轉軸在 {head.z:.3f} 公尺，不在軀幹最上面 25%（{top:.3f}～{zhi:.3f}）——手臂要從肩膀長出來，不是腰側')
+        # ① 肩：高度、肩頭
+        H = zhi - zlo
+        if hbot is None:
+            problems.append(f'{n}：找不到頭的零件（量肩的高度用）')
+        else:
+            lo_b, hi_b = RULES['shoulder_band']
+            zt, zb = hbot - lo_b * H, hbot - hi_b * H
+            row['肩高'] = f'{head.z:.3f}（頭下緣 {hbot:.3f}，要 {zb:.3f}～{zt:.3f}）'
+            if head.z > zt:
+                problems.append(f'{n}：肩的轉軸 {head.z:.3f} 太高（要在頭下緣往下 {lo_b:.0%}～{hi_b:.0%} 軀幹高度：{zb:.3f}～{zt:.3f}）——像在聳肩、肩頭頂在頭兩側')
+            elif head.z < zb:
+                problems.append(f'{n}：肩的轉軸 {head.z:.3f} 太低（要 {zb:.3f}～{zt:.3f}）——手臂從腰側長出來')
         capr = 0.0
+        cap_bvh = None
         if not cap:
-            problems.append(f'{n}：沒有肩頭（一顆圓圓的零件包住手臂的轉軸、蓋住接縫）')
+            problems.append(f'{n}：沒有肩頭（大而扁、深深嵌進軀幹的零件，蓋住手臂的接縫）')
         else:
             cc = _centroid(rest, cap)
             capr = sum((rest[i] - cc).length for i in cap) / len(cap)
             off = (cc - head).length
-            ov = capr - _signed(tb, cc)
-            row['肩頭'] = f'半徑 {capr:.3f}、離轉軸 {off:.3f}、埋進軀幹 {ov / capr:.0%}'
+            emb = sum(1 for i in cap if _signed(tb, rest[i]) < 0) / len(cap)
+            row['肩頭'] = f'半徑 {capr:.3f}、離轉軸 {off:.3f}、嵌進軀幹 {emb:.0%}'
             if off > RULES['cap_center'] * capr:
                 problems.append(f'{n}：肩頭中心離手臂轉軸 {off:.3f} 公尺（上限 半徑×{RULES["cap_center"]} = {RULES["cap_center"] * capr:.3f}）——擺動時肩頭會滑開')
-            lo, hi = RULES['cap_overlap']
-            if not lo * capr <= ov <= hi * capr:
-                problems.append(f'{n}：肩頭埋進軀幹 {ov / capr:.0%}（要 {lo:.0%}～{hi:.0%}）——' + ('太淺，和身體分開' if ov < lo * capr else '太深，整顆埋進身體'))
-        rest_pen, ri = max(((-_signed(tb, rest[i]), i) for i in body), default=(0.0, None))
+            lo, hi = RULES['cap_embed']
+            if not lo <= emb <= hi:
+                problems.append(f'{n}：肩頭只有 {emb:.0%} 嵌進軀幹（要 {lo:.0%}～{hi:.0%}）——' + ('太淺，看起來是另一顆零件頂在身上' if emb < lo else '整顆埋進身體'))
+            cs = set(cap)
+            cap_bvh = BVHTree.FromPolygons(rest, [t for t in tris if t[0] in cs], all_triangles=True)
+        # 靜止穿入：手臂根部（沿手臂方向還在肩頭範圍內的部分）不算——肩頭與軀幹蓋住它，嵌進去是設計；
+        # 量的是肩頭以外的手臂貼進身體側面（看起來手臂黏在身上、少一截）
+        if pa and cap:
+            ax0 = (_centroid(rest, sel(j.get('palm', [])[:1], b) or pa) - head).normalized()
+            cap_end = max((rest[i] - head).dot(ax0) for i in cap)
+        else:
+            ax0, cap_end = None, -1e9
+
+        def hidden(i):
+            return ax0 is not None and (rest[i] - head).dot(ax0) <= cap_end
+        vis = [i for i in body if not hidden(i)]
+        rest_pen, ri = max(((-_signed(tb, rest[i]), i) for i in vis), default=(0.0, None))
         row['靜止穿入（公分）'] = round(max(0.0, rest_pen) * 100, 1)
         if rest_pen > RULES['penetration']:
             q = rest[ri]
             problems.append(f'{n}：手臂靜止時就穿進軀幹 {rest_pen * 100:.1f} 公分（上限 {RULES["penetration"] * 100:.0f}；{pname[ri]} ({q.x:.2f}, {q.y:.2f}, {q.z:.2f})）')
         # ② 下垂角
-        if pa:
-            d = _centroid(rest, pa) - head
+        if pa and palm_main:
+            pc = _centroid(rest, palm_main)
+            d = pc - head
             ang = math.degrees(math.acos(max(-1.0, min(1.0, -d.z / max(d.length, 1e-9)))))
             row['下垂角'] = round(ang, 1)
             lo, hi = RULES['hang_deg']
             if not lo <= ang <= hi:
                 problems.append(f'{n}：靜止時手臂和正下方夾 {ang:.0f}°（要 {lo:.0f}°～{hi:.0f}°：' + ('貼著身體' if ang < lo else '往外橫伸／舉起來') + '）')
             ax = d.normalized()
-            # ③ 手腕
-            ru, rw, rp = (_group_radius(rest, g, ax) for g in (up, wr, pa))
-            row['半徑 上臂／手腕／手掌'] = f'{ru:.3f}／{rw:.3f}／{rp:.3f}'
-            if not wr:
-                problems.append(f'{n}：沒有手腕（上臂直接接一顆球當手）——要有比上臂、手掌細的手腕')
-            elif not (rw < rp and rw < ru):
-                problems.append(f'{n}：手腕半徑 {rw:.3f} 不比手掌 {rp:.3f}、上臂 {ru:.3f} 細')
+
+            def perp(i):
+                v = rest[i] - head
+                return (v - ax * v.dot(ax)).length
+            # ③ 手臂是一條連續漸細的管子：沿手臂分段量外輪廓半徑，相鄰兩段差 ≤ 20%
+            if not tube:
+                problems.append(f'{n}：找不到手臂（上臂／手腕）零件')
+            else:
+                ts = [(rest[i] - head).dot(ax) for i in tube]
+                t0, t1 = min(ts), max(ts)
+                nb = RULES['tube_bins']
+                bins = [[] for _ in range(nb)]
+                for i, t in zip(tube, ts):
+                    bins[min(nb - 1, int((t - t0) / max(t1 - t0, 1e-9) * nb))].append(perp(i))
+                prof = [max(x) for x in bins if len(x) >= 3]
+                row['手臂外輪廓（公分）'] = '→'.join(f'{r * 100:.1f}' for r in prof)
+                steps = [abs(b2 - a2) / max(a2, b2) for a2, b2 in zip(prof, prof[1:])]
+                worst = max(steps, default=0.0)
+                if worst > RULES['tube_step']:
+                    problems.append(f'{n}：手臂不是連續漸細的一條：相鄰兩段的半徑差 {worst:.0%}（上限 {RULES["tube_step"]:.0%}；外輪廓 {row["手臂外輪廓（公分）"]} 公分）——看起來像幾段圓柱拼起來、斷開')
+                rw = prof[-1] if prof else 0.0
+                rp = max(perp(i) for i in palm_main)
+                row['手腕／手掌'] = f'{rw:.3f}／{rp:.3f}（{rw / rp:.0%}）'
+                lo, hi = RULES['wrist_palm']
+                if not lo <= rw / rp <= hi:
+                    problems.append(f'{n}：手腕半徑是手掌的 {rw / rp:.0%}（要 {lo:.0%}～{hi:.0%}）——' + ('手腕太細，手和手臂像斷開' if rw / rp < lo else '手腕和手掌一樣粗，看不出手腕'))
+                ov = t1 - min((rest[i] - head).dot(ax) for i in palm_main)
+                row['手掌包住手腕'] = f'{ov:.3f}（要 ≥ 手腕半徑 {rw:.3f}）'
+                if ov < rw:
+                    problems.append(f'{n}：手掌只包住手腕末端 {ov:.3f} 公尺（要 ≥ 手腕半徑 {rw:.3f}）——手腕要插進手掌裡')
             gap = min(_signed(tb, rest[i]) for i in pa)
             row['手掌離軀幹'] = round(gap, 3)
             if gap < RULES['palm_gap']:
                 problems.append(f'{n}：手掌貼在身體上（離軀幹 {gap:.3f} 公尺，要 ≥ {RULES["palm_gap"]}）')
         else:
             problems.append(f'{n}：找不到手掌零件')
-        arms.append((j, cap, body, capr, {i: -_signed(tb, rest[i]) for i in body}))
+        arms.append((j, cap, vis, capr, {i: -_signed(tb, rest[i]) for i in vis}))
         rows.append(row)
     hips = []
     for j in spec.get('hips', []):

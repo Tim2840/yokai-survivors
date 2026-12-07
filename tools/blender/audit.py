@@ -36,6 +36,11 @@ RULES = {
     'hair_thickness': 0.20,
     # 零件最細的一邊小於這個就警告（公尺）
     'thin': 0.012,
+    # H 帽子戴在頭上（D109 使用者：「斗笠像浮在頭上」）：帽子內面（側面的斜面，不含底面）離頭髮最近 ≤ 這個＝接觸；
+    # 頭髮穿出帽子表面 ≤ 這個；帽緣（兩側）離耳朵上緣 ≤ hat_ear
+    'hat_contact': 0.006,
+    'hat_poke': 0.005,
+    'hat_ear': 0.06,
 }
 
 
@@ -225,6 +230,12 @@ def audit_character(parts, spec, label='character'):
         if not touching:
             problems.append(f'零件「{o.name}」懸空：沒有碰到任何別的零件')
 
+    # ── H：帽子戴在頭上（spec['hat'] = {'hat': [帽子零件], 'hair': [頭髮], 'ears': [耳朵]}）──
+    if spec.get('hat'):
+        hp, hm = hat_fit(parts, spec['hat'])
+        problems += hp
+        m.update(hm)
+
     # ── G：三角形上限（敵人一次畫幾百隻，每隻有預算；p1 的上限是每隻 700）──
     if spec.get('max_tris'):
         # audit_only：只給稽核量的零件（例：河童從一整塊身體切出來的「頭」），量完就刪掉、不匯出，所以不算三角形
@@ -240,6 +251,65 @@ def audit_character(parts, spec, label='character'):
         if d < RULES['thin']:
             warnings.append(f'零件「{o.name}」最細只有 {d:.4f} 公尺，手機上會變雜點')
     return problems, warnings, m
+
+
+def hat_fit(parts, hs):
+    """帽子要戴在頭上：①頭頂陷進帽子裡 ②帽子內面（側面的斜面）碰到頭髮（≤ hat_contact）③頭髮不穿出帽子（≤ hat_poke）④兩側帽緣蓋到耳朵上方（≤ hat_ear）。
+    帽子是封閉的旋轉體：底面（朝帽子自己的 −Z）不算「內面」——底面本來就切過頭髮，量它會永遠「接觸」"""
+    problems, m = [], {}
+    hat = [o for o in parts if base(o) in hs['hat']]
+    hair = [o for o in parts if base(o) in hs['hair']]
+    ears = [o for o in parts if base(o) in hs.get('ears', [])]
+    if not hat or not hair:
+        return [f'找不到帽子或頭髮零件：{hs}'], m
+    ho = hat[0]
+    down = (ho.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()
+    origin = ho.matrix_world.translation
+    verts, polys, side = [], [], []
+    for o in hat:
+        off = len(verts)
+        W = world_verts(o)
+        verts.extend(W)
+        for pl in o.data.polygons:
+            idx = tuple(off + i for i in pl.vertices)
+            polys.append(idx)
+            nrm = (o.matrix_world.to_3x3() @ pl.normal).normalized()
+            if nrm.dot(down) < 0.9:
+                side.append(idx)
+    solid = BVHTree.FromPolygons(verts, polys)
+    cone = BVHTree.FromPolygons(verts, side)
+
+    def signed(p):
+        loc, n, _, d = solid.find_nearest(p)
+        return d if (p - loc).dot(n) >= 0 else -d
+    H = [p for o in hair for p in world_verts(o)]
+    top = max(H, key=lambda p: p.z)
+    contact, poke = 1e9, 0.0
+    for p in H:
+        above = (p - origin).dot(-down) > 0.002
+        sd = signed(p)
+        d = cone.find_nearest(p)[3]
+        if sd < 0:
+            contact = min(contact, d)
+        elif above:
+            poke = max(poke, d)
+    m['帽子：頭頂在帽子裡'] = '是' if signed(top) < 0 else '否'
+    m['帽子：內面離頭髮'] = round(contact, 3)
+    m['帽子：頭髮穿出'] = round(poke, 3)
+    if signed(top) >= 0:
+        problems.append('帽子浮在頭上：頭頂沒有陷進帽子裡')
+    if contact > RULES['hat_contact']:
+        problems.append(f'帽子浮在頭上：帽子內面離頭髮最近 {contact:.3f} 公尺（要 ≤ {RULES["hat_contact"]}，接觸或微埋）')
+    if poke > RULES['hat_poke']:
+        problems.append(f'頭髮穿出帽子 {poke:.3f} 公尺（上限 {RULES["hat_poke"]}）')
+    if ears:
+        etop = max(p.z for o in ears for p in world_verts(o))
+        # 兩側帽緣的高度：帽子底面在 x = ±（帽緣半徑）的地方；繞 X 軸傾斜不改變兩側的高度
+        gap = origin.z - etop
+        m['帽子：兩側帽緣離耳朵上緣'] = round(gap, 3)
+        if gap > RULES['hat_ear']:
+            problems.append(f'帽緣太高：兩側帽緣比耳朵上緣高 {gap:.3f} 公尺（上限 {RULES["hat_ear"]}，要蓋到耳朵上方）')
+    return problems, m
 
 
 def run(parts, spec, label='character', strict=True):
