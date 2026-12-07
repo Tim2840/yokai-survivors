@@ -18,8 +18,8 @@ from atlas import CHOCHIN as R, SIZE, SKIN, LANTERN as LN  # noqa: E402
 # 每隻妖怪的臉：skin = 貼片底色（= 頭的頂點色，不然貼片邊緣看得出來）、虹彩的漸層、眼皮線、腮紅、嘴（None = 嘴是模型，例如河童的扁嘴）、兇一點的眉眼（赤鬼）
 STYLES = {
     'chochin': {'skin': SKIN, 'iris': [(0.0, '#1c1028'), (0.42, '#3a1a34'), (0.68, '#8a3f2a'), (0.9, '#e09238'), (1.0, '#f2b450')], 'iglow': '#ffc866', 'lid': '#24121f', 'blush': '#ff8c8c', 'blushline': '#f0606e', 'mouth': 'open', 'brow': False},
-    'kappa': {'skin': '#66a67c', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
-    'oni': {'skin': '#d9503f', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True},
+    'kappa': {'skin': '#66a67c', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False, 'eye': 'bean'},
+    'oni': {'skin': '#d9503f', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True, 'eye': 'fierce'},
 }
 
 SS = 4  # 超取樣倍數
@@ -95,6 +95,61 @@ def paint_eye(outer_left, st):
     ellipse(d, cx - rx * 0.32, cy - ry * 0.36, rx * 0.3, ry * 0.25, fill=(255, 255, 255, 255))
     ellipse(d, cx + rx * 0.34, cy + ry * 0.2, rx * 0.12, ry * 0.1, fill=(255, 255, 255, 255))
     ellipse(d, cx - rx * 0.18, cy + ry * 0.58, rx * 0.07, ry * 0.05, fill=(255, 246, 220, 255))
+    return down(im, w, h)
+
+
+def paint_eye_fierce(outer_left, st):
+    """赤鬼（D108，docs/39 第 8 節）：往上吊的兇萌眼——細長的杏仁形、內外眼角尖、外眼角往上吊；金色虹彩、瞳孔、兩顆高光；
+    粗眉從眼頭壓低、往外上揚。貼片貼到臉上會直向拉長約 1.3 倍（貼片 0.145×0.235、格子 256×320），所以這裡畫得扁一點"""
+    w, h = 256, 320
+    W, H = w * SS, h * SS
+    im = canvas(w, h, st['skin'])
+    o = -1 if outer_left else 1
+    cx, cy = 0.5 * w, 0.6 * h
+    ix, iy = cx - o * 0.44 * w, cy + 0.03 * h      # 內眼角（低）
+    ox, oy = cx + o * 0.46 * w, cy - 0.13 * h      # 外眼角（高：往上吊）
+    up, lo = 0.2 * h, 0.12 * h                       # 上緣、下緣鼓起多少
+
+    def curve(bulge, n=40):
+        pts = []
+        for k in range(n + 1):
+            t = k / n
+            x = ix + (ox - ix) * t
+            y = iy + (oy - iy) * t - bulge * math.sin(math.pi * t) ** 0.8
+            pts.append((x * SS, y * SS))
+        return pts
+    top, bot = curve(up), curve(-lo)
+    shape = top + bot[::-1]
+    m = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(m).polygon(shape, fill=255)
+    # 眼白（偏暖）→ 金色虹彩（大圓，被眼形切掉上下）→ 瞳孔
+    im.paste(Image.new('RGBA', (W, H), (255, 246, 232, 255)), (0, 0), m)
+    icx, icy, ir = cx + o * 0.04 * w, cy - 0.04 * h, 0.27 * w
+    from PIL import ImageChops
+    t0, t1 = (icy - ir * 0.85) / h, (icy + ir * 0.85) / h  # 漸層只跨虹彩本身（跨整格時看到的只有中段的褐色，不是金色）
+    st_ = [(0.0, '#6a300c'), (0.3, '#b0661a'), (0.65, '#f2b030'), (1.0, '#ffe680')]  # 金色虹彩（上緣略深）
+    iris = vgrad(W, H, [(0.0, st_[0][1])] + [(t0 + (t1 - t0) * t, c) for t, c in st_] + [(1.0, st_[-1][1])])
+    im.paste(iris, (0, 0), ImageChops.multiply(m, mask_ellipse(W, H, icx * SS, icy * SS, ir * SS, ir * 0.85 * SS)))
+    pm = mask_ellipse(W, H, icx * SS, (icy + 0.01 * h) * SS, ir * 0.42 * SS, ir * 0.5 * SS)
+    im.paste(Image.new('RGBA', (W, H), hexrgb('#140604') + (255,)), (0, 0), ImageChops.multiply(m, pm))
+    d = ImageDraw.Draw(im)
+    lid = hexrgb(st['lid'])
+    d.line(top, fill=lid, width=14 * SS, joint='curve')     # 上眼線：粗
+    d.line(bot, fill=lid, width=5 * SS, joint='curve')      # 下眼線：細
+    # 外眼角拉出一撮尖尖的眼線（更吊）
+    d.polygon([((ox - o * 18) * SS, (oy + 4) * SS), ((ox + o * 16) * SS, (oy - 14) * SS), ((ox - o * 4) * SS, (oy - 10) * SS)], fill=lid)
+    hm = Image.new('L', (W, H), 0)
+    hd = ImageDraw.Draw(hm)
+    hd.ellipse([(icx - ir * 0.62) * SS, (icy - ir * 0.62) * SS, (icx - ir * 0.12) * SS, (icy - ir * 0.16) * SS], fill=255)
+    hd.ellipse([(icx + ir * 0.25) * SS, (icy + ir * 0.12) * SS, (icx + ir * 0.47) * SS, (icy + ir * 0.32) * SS], fill=255)
+    im.paste(Image.new('RGBA', (W, H), (255, 255, 255, 255)), (0, 0), ImageChops.multiply(m, hm))
+    # 粗眉：眼頭上方壓低、往外上揚（兇），兩端圓頭
+    bx0, by0 = cx - o * 0.42 * w, cy - 0.17 * h
+    bx1, by1 = cx + o * 0.45 * w, cy - 0.36 * h
+    bw = 0.085 * h
+    d.line([bx0 * SS, by0 * SS, bx1 * SS, by1 * SS], fill=lid, width=int(bw * SS))
+    for x, y in ((bx0, by0), (bx1, by1)):
+        ellipse(d, x, y, bw / 2, bw / 2, fill=lid)
     return down(im, w, h)
 
 
@@ -552,7 +607,15 @@ def paint(out_dir, char='chochin'):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
-    cells = [('eyeL', paint_eye(True, st)), ('eyeR', paint_eye(False, st)), ('blush', paint_blush(st))]
+    if st.get('eye') == 'bean':
+        # 河童（D108）：圓圓的大黑豆眼（深色瞳＋一大一小白高光，不畫睫毛與虹彩漸層）；貼片 0.145×0.235 → 高／寬 1.62，貼上去是正圓
+        ew, eh = R['eyeL'][2:]
+        cells = [('eyeL', big_eye(canvas(ew, eh, st['skin']), ew, eh, 0.235 / 0.145, True, brow=False, cy_t=0.55)),
+                 ('eyeR', big_eye(canvas(ew, eh, st['skin']), ew, eh, 0.235 / 0.145, False, brow=False, cy_t=0.55)), ('blush', paint_blush(st))]
+    elif st.get('eye') == 'fierce':
+        cells = [('eyeL', paint_eye_fierce(True, st)), ('eyeR', paint_eye_fierce(False, st)), ('blush', paint_blush(st))]
+    else:
+        cells = [('eyeL', paint_eye(True, st)), ('eyeR', paint_eye(False, st)), ('blush', paint_blush(st))]
     if st['mouth']:
         cells.append(('mouth', paint_mouth(st)))
     if char == 'chochin':

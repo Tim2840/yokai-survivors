@@ -189,32 +189,65 @@ def joint_spec(torso, cap, upper, wrist, palm, legs):
             'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}
 
 
-# 還沒輪到改手臂的模型：照樣量、印紅字，但不擋匯出（D109：主 session 審過提燈小僧再做）。只准變少——tests/unit/jointsAudit.test.ts 守著
-JOINTS_PENDING = {
-    'kappa': 'D109 第二批：河童的手臂改從肩膀長出來',
-    'aka-oni': 'D109 第三批：赤鬼的手臂改從肩膀長出來',
-}
+# 暫不擋匯出的模型（寫原因）：照樣量、印紅字。只准是空的——tests/unit/jointsAudit.test.ts 守著
+JOINTS_PENDING = {}  # D109 三隻都改完（2026-12-07），清空；只准維持空的
 CHOCHIN_JOINTS = joint_spec(['robe'], ['shoulder'], ['sleeve'], ['wrist'], ['palm', 'thumb'], ['tabi'])
-KAPPA_JOINTS = joint_spec(['torso', 'belly', 'shell'], ['shoulder'], ['arm'], ['wrist'], ['hand', 'thumb'], ['leg'])
-ONI_JOINTS = joint_spec(['torso', 'chest', 'cloth'], ['shoulder'], ['arm'], ['wrist'], ['hand', 'thumb'], ['leg'])
+KAPPA_JOINTS = joint_spec(['torso', 'belly', 'shell'], ['shoulder'], ['arm'], ['wrist'], ['palm', 'thumb'], ['leg'])
+ONI_JOINTS = joint_spec(['torso', 'chest', 'cloth'], ['shoulder'], ['arm'], ['wrist'], ['palm', 'thumb'], ['leg'])
 CHOCHIN_SPEC = {'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'loose_ok': ['halo', 'haloflame', 'minilamp', 'minicap'], 'max_tris': PLAYER_MAX_TRIS}
 
 
-ARM_SH = (0.265, -0.01, 0.555)  # 肩的轉軸（右邊；左邊 x 取負）
-ARM_HANG = 35.0                  # 靜止時往外張的角度（和正下方）
-ARM_LEN = 0.27                   # 轉軸 → 手掌中心
+# ── 手臂（D109，三隻共用的做法；使用者：「手臂跟手掌部分直接連接身體顯得有些怪異」）──
+# 轉軸在軀幹最上緣（頭下方的肩膀），沿手臂拉長的橢圓肩頭蓋住接縫、往袖子／上臂漸細（主 session 審核：一顆圓球蓋在上面像裝飾球）；
+# 手臂自然下垂、往外張 hang°、稍微往前；上臂 → 細手腕 → 厚圓手掌＋小拇指（比手腕粗），手掌不貼身體。
+# 每隻一組數字：sh 轉軸（右邊；左邊 x 取負）、len 轉軸 → 手掌中心、cap 肩頭半徑、up 上臂（從轉軸起算的起點、終點、粗細）、
+# wrist 手腕（起點、終點、半徑）、palm 手掌半徑、cuff 袖口（環的半徑、粗細；None＝光著手臂）
+ARMS = {
+    # 提燈小僧：袖子加長到 0.2、袖口收窄，手腕只露一小截（主 session 審核：白白細細的手腕露太長，像一根白棒插在袖口）
+    'chochin': {'sh': (0.265, -0.01, 0.555), 'hang': 35.0, 'fwd': 0.12, 'len': 0.27, 'cap': 0.08,
+                'up': (0.06, 0.2, 0.074, 0.08), 'cuff': (0.079, 0.016), 'wrist': (0.18, 0.225, 0.036), 'palm': 0.062},
+    'kappa': {'sh': (0.305, -0.01, 0.6), 'hang': 33.0, 'fwd': 0.12, 'len': 0.235, 'cap': 0.072,
+              'up': (0.065, 0.15, 0.064, 0.056), 'cuff': None, 'wrist': (0.13, 0.19, 0.034), 'palm': 0.066},
+    'oni': {'sh': (0.37, -0.01, 0.6), 'hang': 30.0, 'fwd': 0.1, 'len': 0.265, 'cap': 0.082,
+            'up': (0.065, 0.165, 0.076, 0.068), 'cuff': None, 'wrist': (0.15, 0.21, 0.04), 'palm': 0.082},
+}
+WRIST_SKIN = {'chochin': '#f4c6a6'}  # 手腕：比手掌深一點的膚色（同色時細細一截在袖口陰影裡反而看起來發白）
 
 
-def ARM_BONE(sx):
-    """手臂骨頭：頭在肩的轉軸、往上（和以前一樣：繞 X 轉＝前後擺）"""
-    h = Vector((sx * ARM_SH[0], ARM_SH[1], ARM_SH[2]))
+def arm_dir(sx, key='chochin'):
+    """肩的轉軸、手臂方向（往外張 hang°、稍微往前）"""
+    A = ARMS[key]
+    a = math.radians(A['hang'])
+    return Vector((sx * A['sh'][0], A['sh'][1], A['sh'][2])), Vector((sx * math.sin(a), -A['fwd'], -math.cos(a))).normalized()
+
+
+def arm_bone(sx, key):
+    """手臂骨頭：頭在肩的轉軸、往上（繞 X 轉＝以肩膀為軸前後擺）"""
+    h, _ = arm_dir(sx, key)
     return (tuple(h), tuple(h + Vector((0, 0, 0.2))), 'body')
 
 
-def arm_dir(sx, fwd=0.12):
-    """肩的轉軸、手臂方向（往外張 ARM_HANG°、稍微往前）"""
-    a = math.radians(ARM_HANG)
-    return Vector((sx * ARM_SH[0], ARM_SH[1], ARM_SH[2])), Vector((sx * math.sin(a), -fwd, -math.cos(a))).normalized()
+def build_arm(b, sx, bone, key, cover, skin, uv=None):
+    """肩頭＋上臂（cover 色：袖子或皮膚）＋袖口＋手腕＋手掌＋小拇指；回傳 (轉軸, 方向, 手掌中心)"""
+    A = ARMS[key]
+    sh, dr = arm_dir(sx, key)
+    rot = tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler())
+    if uv:
+        b.uv(uv)
+    b.sphere('shoulder', A['cap'], tuple(sh + dr * 0.015), cover, bone, scale=(1, 1, 1.35), rot=rot, seg=12, rings=8)
+    u0, u1, r0, r1 = A['up']
+    if uv:
+        b.uv(uv)
+    rod(b, 'sleeve' if A['cuff'] else 'arm', sh + dr * u0, sh + dr * u1, r0, r1, cover, bone, seg=14 if A['cuff'] else 12)
+    if A['cuff']:
+        b.torus('cuff', A['cuff'][0], A['cuff'][1], tuple(sh + dr * u1), A.get('trim', HEM), bone, rot=rot, seg=10, tube=4)
+    w0, w1, wr = A['wrist']
+    rod(b, 'wrist', sh + dr * w0, sh + dr * w1, wr, wr, WRIST_SKIN.get(key, skin), bone, seg=8)
+    pc = sh + dr * A['len']
+    pr = A['palm']
+    b.sphere('palm', pr, tuple(pc), skin, bone, scale=(1.0, 0.88, 1.1), rot=rot, seg=10, rings=7)
+    b.sphere('thumb', pr * 0.42, tuple(pc + Vector((-sx * pr * 0.35, -pr * 0.72, pr * 0.2))), skin, bone, seg=6, rings=4)
+    return sh, dr, pc
 
 
 def build_chochin(form=0):
@@ -240,18 +273,9 @@ def build_chochin(form=0):
     # ── 袖子與手（D109，使用者：「手臂跟手掌直接連接身體顯得有些怪異」）──
     # 手臂從肩膀長出來：轉軸在軀幹最上緣（頭下方），一顆圓圓的肩頭蓋住接縫；袖子自然下垂、往外張 35°；
     # 手從袖口伸出：細手腕 → 厚圓的手掌＋小拇指（比手腕粗），手掌不貼身體。右手在同一個位置握住竹竿。
+    ARMS['chochin']['trim'] = trim
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
-        sh, dr = arm_dir(sx)
-        b.uv(cyl('robe')).sphere('shoulder', 0.082, tuple(sh), ROBE, bone, seg=12, rings=7)
-        # 袖根藏在肩頭裡、和肩頭差不多粗（細一截時肩頭像一顆裝飾球，關節特寫圖看到的）；從轉軸起算 0.04 時袖根內側穿進僧衣 2.8 公分
-        s0, s1 = sh + dr * 0.065, sh + dr * 0.17
-        b.uv(cyl('robe'))
-        rod(b, 'sleeve', s0, s1, 0.077, 0.086, ROBE, bone, seg=14)
-        b.torus('cuff', 0.085, 0.018, tuple(s1), trim, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=10, tube=4)
-        rod(b, 'wrist', s1 - dr * 0.03, s1 + dr * 0.055, 0.036, 0.036, SKIN, bone, seg=8)
-        pc = sh + dr * ARM_LEN
-        b.sphere('palm', 0.062, tuple(pc), SKIN, bone, scale=(1.0, 0.88, 1.1), seg=10, rings=7)
-        b.sphere('thumb', 0.026, tuple(pc + Vector((-sx * 0.022, -0.045, 0.012))), SKIN, bone, seg=6, rings=4)
+        build_arm(b, sx, bone, 'chochin', ROBE, SKIN, uv=cyl('robe'))
     # ── 頭（第四版，使用者：「五官正確的位置」「瀏海跟後面頭髮分離」）──
     # 五官：眼睛在臉的上半部偏下（髮際線到下巴的 45% 處）、眼距約一個眼寬、嘴在 75% 處；位置用 head_y 算在表面上、依法線傾斜。
     # 頭髮：一整片貼著頭骨的外殼（hair_shell），髮際線是連續曲線，瀏海、鬢角、後頸同一片。
@@ -282,7 +306,7 @@ def build_chochin(form=0):
             b.sphere('hattasselball', 0.035, tuple(top + Vector((sx * 0.03, 0, -0.27))), GOLD, 'head', seg=8, rings=5)
     # 念珠（docs/37 7.9）：左手腕一圈深褐的珠子＋一條紅色的房
     sh, dr = arm_dir(-1)
-    lh = sh + dr * ARM_LEN
+    lh = sh + dr * ARMS['chochin']['len']
     jc = lh + Vector((0.0, -0.02, -0.09))  # 握在左手、垂在手下面的一圈（第一版套在手腕上，被袖口蓋住看不到）
     b.torus('juzu', 0.07, 0.018, tuple(jc), '#4a2c1c', 'armL', rot=(math.pi / 2, 0, 0.3), seg=12, tube=3)
     rod(b, 'juzufusa', jc + Vector((0.0, 0.0, -0.07)), jc + Vector((0.0, -0.01, -0.16)), 0.016, 0.008, RED, 'armL', seg=5)
@@ -316,7 +340,7 @@ def build_chochin(form=0):
     # ── 竹竿（有節）與掛繩 ──
     # 竹竿（D109）：右手垂在身邊握住竹竿的下段，竹竿往上斜，頂端一截往外的勾子，燈籠掛在勾子下面（竹竿不穿過燈籠）
     sh, dr = arm_dir(1)
-    grip = sh + dr * ARM_LEN
+    grip = sh + dr * ARMS['chochin']['len']
     pd = Vector((0.3, -0.06, 0.95)).normalized()
     base = grip - pd * 0.1
     tip = grip + pd * 0.55
@@ -371,8 +395,8 @@ def build_chochin(form=0):
         'head': ((0, 0, 0.62), (0, 0, 1.1), 'body'),
         'legL': ((-0.14, 0, 0.26), (-0.14, 0, 0.4), 'root'),
         'legR': ((0.14, 0, 0.26), (0.14, 0, 0.4), 'root'),
-        'armL': (ARM_BONE(-1)),
-        'armR': (ARM_BONE(1)),
+        'armL': arm_bone(-1, 'chochin'),
+        'armR': arm_bone(1, 'chochin'),
         'lantern': (tuple(tip), tuple(tip + Vector((0, 0, 0.18))), 'armR'),
     })
     lib.bind(body, arm)
@@ -424,6 +448,7 @@ K_ROPE = '#e8d8a8'  # 注連縄（稻草色）
 K_PAPER = '#fbfbf4'  # 紙垂
 K_CUC = '#4f9a3c'  # 胡瓜（河童的好物）
 K_GOLD = '#e8bd4a'  # 化身的金色（殼緣、盤緣）
+K_DISC = (0.6, -0.14, 0.6)  # 浮在右手上方外側的水盤（D109：手臂改從肩膀垂下，往外移開不碰肩頭）
 KAPPA_SPEC = {'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第二批：改前 9236／9574／11014（暫定上限 12000）
 
 
@@ -460,12 +485,9 @@ def build_kappa(form=0):
             ys = 0.13 + 0.255 * math.sqrt(max(0.0, 1 - (x / 0.318) ** 2 - ((z - 0.44) / 0.318) ** 2))
             b.cone('crystal', 0.045, 0.0, 0.13 if k != 2 else 0.17, (x, ys + 0.03, z), K_CRYSTAL, 'body', seg=6, rot=(-math.pi / 2 + 0.3, 0, -a * 0.9))
     # （化身二原本有「身後水流披風」：轉檯圖背面看是一顆藍色大球蓋住整個龜殼，拿掉；化身二靠蓮花冠與水環區分）
-    # 手：左手垂著、右手往外舉（水盤浮在手上方）
+    # 手（D109）：從肩膀長出來、自然下垂（build_arm）；水盤浮在右手上方外側
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
-        sh = Vector((sx * 0.27, 0, 0.52))
-        hand = Vector((sx * 0.42, -0.04, 0.34)) if sx < 0 else Vector((0.44, -0.1, 0.44))
-        rod(b, 'arm', sh, hand, 0.075, 0.06, K_SKIN, bone, seg=10)
-        b.sphere('hand', 0.08, tuple(hand), K_SKIN, bone, seg=10, rings=7)
+        _, _, hand = build_arm(b, sx, bone, 'kappa', K_SKIN, K_SKIN)
         if sx < 0:  # 左手握著一根胡瓜（河童的好物；握在手裡、從拳頭上下露出來）
             b.cone('cucumber', 0.036, 0.03, 0.25, (hand.x - 0.01, hand.y - 0.015, hand.z + 0.03), K_CUC, bone, rot=(-0.25, 0, -0.15), seg=8)
     # 腳：短腿＋黃色的蹼
@@ -493,15 +515,15 @@ def build_kappa(form=0):
     if form:
         b.torus('dishrim', 0.222, 0.012, (0, 0, DZ + 0.035), K_GOLD, 'head', seg=24, tube=4)  # 化身：盤緣一圈金邊
     g = Builder()
-    g.sphere('water', 0.17 * (1.15 if form else 1), (0, 0, DZ + 0.03), K_WATER, 'head', scale=(1, 1, 0.16), seg=18, rings=8)
+    g.sphere('water', 0.17 * (1.15 if form else 1), (0, 0, DZ + 0.03), K_WATER, 'head', scale=(1, 1, 0.16), seg=16, rings=8)
     # 水盤：浮在右手上方（腰的高度，不擋臉）、一直轉的發光圓盤（故意不接觸身體）
-    g.sphere('disc', 0.17, (0.52, -0.14, 0.62), K_WATER, 'disc', scale=(1, 1, 0.2), seg=22, rings=10)
+    g.sphere('disc', 0.17, K_DISC, K_WATER, 'disc', scale=(1, 1, 0.2), seg=20, rings=10)
     if form:
         # 雙層水盤：外圈一個發光的環
-        g.torus('disc', 0.23, 0.02, (0.52, -0.14, 0.62), K_WATER, 'disc', seg=20, tube=4)
+        g.torus('disc', 0.23, 0.02, K_DISC, K_WATER, 'disc', seg=20, tube=4)
     if form >= 2:
         # 身邊一圈水環（腰的高度，不接觸身體）
-        g.torus('ring', 0.62, 0.03, (0, 0, 0.42), K_WATER, 'body', seg=28, tube=4)
+        g.torus('ring', 0.62, 0.03, (0, 0, 0.42), K_WATER, 'body', seg=24, tube=4)  # 28 → 24、水盤 22 → 20、皿的水 18 → 16：D109 的肩頭與手腕讓化身二多出 54 個三角形
     # （臉的陰影層次、接縫 AO 在 join 之後；見下）
     audit.run(b.parts + g.parts, KAPPA_SPEC, '河童' + ('' if not form else f'（化身{form}）'))
     humans_jp.tri_report(b)
@@ -515,11 +537,11 @@ def build_kappa(form=0):
         'root': ((0, 0, 0), (0, 0, 0.12), None),
         'body': ((0, 0, 0.14), (0, 0, 0.6), 'root'),
         'head': ((0, 0, 0.62), (0, 0, 1.1), 'body'),
-        'armL': ((-0.27, 0, 0.52), (-0.27, 0, 0.72), 'body'),
-        'armR': ((0.27, 0, 0.52), (0.27, 0, 0.72), 'body'),
+        'armL': arm_bone(-1, 'kappa'),
+        'armR': arm_bone(1, 'kappa'),
         'legL': ((-0.14, 0, 0.24), (-0.14, 0, 0.38), 'root'),
         'legR': ((0.14, 0, 0.24), (0.14, 0, 0.38), 'root'),
-        'disc': ((0.52, -0.14, 0.62), (0.52, -0.14, 0.78), 'root'),
+        'disc': (K_DISC, (K_DISC[0], K_DISC[1], K_DISC[2] + 0.16), 'root'),
     })
     lib.bind(body, arm)
     lib.bind(glow, arm)
@@ -587,18 +609,19 @@ def build_oni(form=0):
     for sx in (-1, 1):
         b.box('obitail', (0.025, 0.02, 0.14), (sx * 0.035, -0.33, 0.38), O_OBI, 'body', rot=(0.1, 0, sx * 0.18))
     b.sphere('neck', 0.14, (0, 0, 0.66), O_SKIN, 'body', seg=10, rings=6)
-    # 手：左手握拳垂著、右手往上扛金棒
+    # 手（D109）：從肩膀長出來、自然下垂（build_arm）；左手握拳垂著，右手垂著握住金棒、棒身靠在右肩後面
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
-        sh = Vector((sx * 0.3, 0, 0.56))
-        hand = Vector((sx * 0.46, -0.04, 0.36)) if sx < 0 else Vector((0.52, -0.12, 0.54))
-        rod(b, 'arm', sh, hand, 0.085, 0.07, O_SKIN, bone, seg=10)
-        b.sphere('hand', 0.09, tuple(hand), O_SKIN, bone, seg=10, rings=7)
+        sh, dr, hand = build_arm(b, sx, bone, 'oni', O_SKIN, O_SKIN)
+        if sx > 0:
+            grip = hand
         if form:
-            # 化身：金手環
-            b.torus('bangle', 0.08, 0.022, tuple(sh + (hand - sh) * 0.7), GOLD, bone, rot=(0.3, 0, 0), seg=12, tube=4)
+            # 化身：金手環（手腕上）
+            w0, w1, wr = ARMS['oni']['wrist']
+            b.torus('bangle', wr + 0.012, 0.02, tuple(sh + dr * (w0 + w1) / 2), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=12, tube=4)
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
-    # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）
-    c0, c1 = Vector((0.52, -0.12, 0.54)), Vector((0.66, 0.42, 1.22))
+    # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）；D109：握在下垂的右手裡，往上經過肩膀外側、靠到肩後
+    c0 = grip - Vector((0.02, -0.03, 0.08))
+    c1 = Vector((0.62, 0.46, 1.18))
     rod(b, 'club', c0, c1, 0.05, 0.1, O_CLUB, 'armR', seg=14)
     d = (c1 - c0)
     L = d.length
@@ -662,8 +685,8 @@ def build_oni(form=0):
         'root': ((0, 0, 0), (0, 0, 0.12), None),
         'body': ((0, 0, 0.14), (0, 0, 0.62), 'root'),
         'head': ((0, 0, 0.64), (0, 0, 1.12), 'body'),
-        'armL': ((-0.3, 0, 0.56), (-0.3, 0, 0.76), 'body'),
-        'armR': ((0.3, 0, 0.56), (0.3, 0, 0.76), 'body'),
+        'armL': arm_bone(-1, 'oni'),
+        'armR': arm_bone(1, 'oni'),
         'legL': ((-0.15, 0, 0.24), (-0.15, 0, 0.38), 'root'),
         'legR': ((0.15, 0, 0.24), (0.15, 0, 0.38), 'root'),
     })
