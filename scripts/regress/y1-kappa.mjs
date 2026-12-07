@@ -129,7 +129,7 @@ export async function run(browser) {
           await press(ctx, '#btn-pause-resume');
           await page.waitForFunction(() => !window.__game.screens.includes('pause'));
         }
-      });
+      }, 60); // 桌面逐個換三招＋開能力面板約 30 秒上下（2026-12-07 量到 stall）
       reportErrors(ctx);
     } finally {
       await ctx.close();
