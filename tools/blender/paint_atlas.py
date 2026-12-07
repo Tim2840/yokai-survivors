@@ -18,7 +18,7 @@ from atlas import CHOCHIN as R, SIZE, SKIN, LANTERN as LN  # noqa: E402
 # 每隻妖怪的臉：skin = 貼片底色（= 頭的頂點色，不然貼片邊緣看得出來）、虹彩的漸層、眼皮線、腮紅、嘴（None = 嘴是模型，例如河童的扁嘴）、兇一點的眉眼（赤鬼）
 STYLES = {
     'chochin': {'skin': SKIN, 'iris': [(0.0, '#1c1028'), (0.42, '#3a1a34'), (0.68, '#8a3f2a'), (0.9, '#e09238'), (1.0, '#f2b450')], 'iglow': '#ffc866', 'lid': '#24121f', 'blush': '#ff8c8c', 'blushline': '#f0606e', 'mouth': 'open', 'brow': False},
-    'kappa': {'skin': '#b4bf86', 'eye': 'big', 'belly': '#eef0cf', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
+    'kappa': {'skin': '#66a67c', 'iris': [(0.0, '#0a1c22'), (0.42, '#123a3c'), (0.7, '#1f7a6a'), (0.9, '#4fd0b0'), (1.0, '#8af0d0')], 'iglow': '#9fffe0', 'lid': '#0c2620', 'blush': '#ff9a8a', 'blushline': '#e86a6a', 'mouth': None, 'brow': False},
     'oni': {'skin': '#d9503f', 'iris': [(0.0, '#1a0a08'), (0.42, '#3a1408'), (0.68, '#a8501a'), (0.9, '#f2b030'), (1.0, '#ffe070')], 'iglow': '#ffe080', 'lid': '#2a0c08', 'blush': '#ff8a72', 'blushline': '#b8302a', 'mouth': 'fangs', 'brow': True},
 }
 
@@ -552,34 +552,25 @@ def paint(out_dir, char='chochin'):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
-    if st.get('eye') == 'big':
-        # 第二版（docs/39）：設定圖的大黑眼＋白高光（沒有眉毛），底色＝皮膚
-        ew, eh = R['eyeL'][2:]
-        cells = [('eyeL', big_eye(canvas(ew, eh, st['skin']), ew, eh, 1.25, True, brow=False, cy_t=0.5)),
-                 ('eyeR', big_eye(canvas(ew, eh, st['skin']), ew, eh, 1.25, False, brow=False, cy_t=0.5)), ('blush', paint_blush_v2_flat(st))]
-    else:
-        cells = [('eyeL', paint_eye(True, st)), ('eyeR', paint_eye(False, st)), ('blush', paint_blush(st))]
+    cells = [('eyeL', paint_eye(True, st)), ('eyeR', paint_eye(False, st)), ('blush', paint_blush(st))]
     if st['mouth']:
         cells.append(('mouth', paint_mouth(st)))
     if char == 'chochin':
-        cells = []  # 第二版（docs/39）：整張重畫，在下面 paint_chochin_v2()
+        cells += [('paper', paint_paper()), ('robe', paint_robe()), ('straw', paint_straw()), ('wood', paint_wood()), ('hair', paint_hair())]
     elif char == 'kappa':
-        cells += [('robe', paint_shell()), ('hair', paint_hair()), ('patch', paint_belly(st['skin'], st['belly']))]
+        cells += [('robe', paint_shell()), ('hair', paint_hair())]
     else:
         cells += [('robe', paint_tiger()), ('hair', paint_curls()), ('wood', paint_wood())]
     for key, img in cells:
         x, y, w, h = R[key]
         atlas.paste(img.resize((w, h)), (x, y))
-    lit = paint_chochin_v2(atlas) if char == 'chochin' else []
     atlas.convert('RGB').save(out / f'{char}-atlas.png', optimize=True)
     if char != 'chochin':
         return out / f'{char}-atlas.png'
-    # 發光貼圖：手上的小燈籠＋化身二的燈籠頭與臉（亮度照紙的顏色乘一個倍率；眼睛、嘴是暗的）
+    # 發光貼圖：只有燈籠紙那一格（亮度照紙的顏色，家紋與竹骨比較暗）
     glow = Image.new('RGB', (SIZE, SIZE), (0, 0, 0))
-    for key, k in lit:
-        x, y, w, h = R[key]
-        c = np.asarray(atlas.crop((x, y, x + w, y + h)).convert('RGB')).astype(np.float64) * k * np.array([1.0, 0.82, 0.55])  # 暖色的光
-        glow.paste(Image.fromarray(c.astype(np.uint8)), (x, y))
+    x, y, w, h = R['paper']
+    glow.paste(atlas.crop((x, y, x + w, y + h)).convert('RGB'), (x, y))
     glow.resize((256, 256), Image.LANCZOS).save(out / 'chochin-glow.png', optimize=True)
     return out / 'chochin-atlas.png'
 
