@@ -20,11 +20,11 @@ describe('關節稽核', () => {
     }
     expect(build.match(/names = joints\.tag\(b\.parts\)/g)?.length).toBe(3);
   });
-  it('接縫檢查（docs/29 4e 第 7 項）：model:build 最後一步，赤鬼在量的清單裡（只准變多）', () => {
+  it('接縫檢查（docs/29 4e 第 7 項）：model:build 最後一步，三隻都在量的清單裡（只准變多）', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
     expect(pkg.scripts['model:build']).toMatch(/seam-all\.mjs$/);
     const seam = readFileSync('scripts/shots/seam-all.mjs', 'utf8');
     const list = seam.match(/SEAM_MODELS = \[([^\]]*)\]/)?.[1] ?? '';
-    expect(list).toContain("'aka-oni'");
+    for (const id of ['aka-oni', 'chochin-kozo', 'kappa']) expect(list).toContain(`'${id}'`);
   });
 });
