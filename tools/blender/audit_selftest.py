@@ -80,8 +80,8 @@ def body(good):
             dr = Vector((sx * math.sin(math.radians(37)), -0.05, -math.cos(math.radians(37)))).normalized()
             rot = tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler())
             b.sphere('cap', 1.0, tuple(sh - Vector((sx * 0.025, 0, 0.008))), SKIN, bone, scale=(0.03, 0.07, 0.06), seg=12, rings=8)
-            b.lathe('upper', [(0.045, 0.0), (0.042, 0.06), (0.036, 0.13)], tuple(sh), SKIN, bone, seg=12, rot=rot)
-            b.sphere('palm', 0.045, tuple(sh + dr * (0.13 + 0.05 - 0.042)), SKIN, bone, scale=(1, 0.88, 1.1), rot=rot, seg=10, rings=7)
+            b.lathe('upper', [(0.042, 0.0), (0.039, 0.05), (0.037, 0.09), (0.035, 0.13)], tuple(sh), SKIN, bone, seg=12, rot=rot)
+            b.sphere('palm', 0.047, tuple(sh + dr * (0.13 + 0.0517 - 0.04)), SKIN, bone, scale=(1, 0.88, 1.1), rot=rot, seg=10, rings=7)
         else:
             sh = Vector((sx * 0.2, 0, 0.5))  # 上一版：頂在頭兩側、小圓肩頭、上臂＋細手腕兩段、手掌只碰到手腕
             dr = Vector((sx * math.sin(math.radians(30)), -0.05, -math.cos(math.radians(30)))).normalized()

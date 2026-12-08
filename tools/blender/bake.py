@@ -14,8 +14,10 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def bake_ao(ob, distance=0.12, strength=0.5, floor=0.6, samples=24):
-    """ob：合併後的身體（有 'Color' 頂點色）。color *= mix(1, max(ao, floor), strength)"""
+def bake_ao(ob, distance=0.12, strength=0.5, floor=0.6, samples=24, fade=None):
+    """ob：合併後的身體（有 'Color' 頂點色）。color *= mix(1, max(ao, floor), strength)。
+    fade：{頂點編號: 0～1} 這些頂點的 AO 強度乘上這個（D109 第四版：手臂與手掌不吃 AO、軀幹靠近手臂的地方漸弱——
+    兩塊零件交界兩側烘出來的暗度不一樣，卡通著色下會看到一圈接縫，接縫檢查量到的）"""
     sc = bpy.context.scene
     if sc.world is None:
         sc.world = bpy.data.worlds.new('AOWorld')
@@ -40,7 +42,8 @@ def bake_ao(ob, distance=0.12, strength=0.5, floor=0.6, samples=24):
             d.color = (c[0], c[1], c[2], 1.0)
             continue
         a = max(ao.data[i].color[0], floor)
-        k = 1 - strength * (1 - a)
+        f = fade.get(me.loops[i].vertex_index, 1.0) if fade else 1.0
+        k = 1 - strength * f * (1 - a)
         d.color = (c[0] * k, c[1] * k, c[2] * k, 1.0)
     me.color_attributes.remove(me.color_attributes['AO'])
     me.color_attributes.active_color = me.color_attributes['Color']
