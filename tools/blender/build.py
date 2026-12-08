@@ -6,6 +6,9 @@ import math
 
 sys.path.insert(0, sys.argv[1])
 OUT = sys.argv[2]
+# 接縫檢查用的零件分類版模型（不進遊戲、不進版本庫）
+import os  # noqa: E402
+IDS = os.environ.get('IDS_DIR') or os.path.normpath(os.path.join(OUT, '..', '..', '..', 'screenshots', 'ids'))
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 
 import bpy  # noqa: E402
@@ -183,8 +186,8 @@ HAIR_TEX = '#6a463c'
 # max_tris：玩家角色每一階 ≤ 8000 三角形（主 session 2026-12-04；docs/37 以前寫的 5727 是「面」，實際三角形是 11,276——稽核改量三角形，含發光網格）
 PLAYER_MAX_TRIS = 8000
 # 關節稽核・零件版（docs/29 4e，D109）：每隻的軀幹零件、肩（肩頭／上臂／手腕／手掌）、胯（腿的零件）
-def joint_spec(torso, cap, upper, wrist, palm, legs, head=('head',)):
-    return {'torso': torso, 'head': list(head),
+def joint_spec(torso, cap, upper, wrist, palm, legs, head=('head',), seam_torso=None):
+    return {'torso': torso, 'head': list(head), 'seam_torso': list(seam_torso or torso[:1]),
             'arms': [{'name': n, 'bone': b, 'cap': cap, 'upper': upper, 'wrist': wrist, 'palm': palm} for n, b in (('左肩', 'armL'), ('右肩', 'armR'))],
             'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}
 
@@ -210,8 +213,14 @@ ARMS = {
                 'wrist': [(0.175, 0.045), (0.22, 0.044)], 'palm': 0.055},
     'kappa': {'sh': (0.315, -0.01, 0.47), 'hang': 33.0, 'fwd': 0.12, 'cap': (0.055, 0.09, 0.1), 'cap_in': 0.04,
               'tube': [(0.0, 0.066), (0.07, 0.062), (0.14, 0.055), (0.2, 0.048)], 'palm': 0.06},
+    # 赤鬼（D109 第四版樣張，使用者：「手臂還是跟身體分離」）：手臂根部往外擴成喇叭狀（root：從軀幹裡的圓頂一路張開到轉軸，切線接上軀幹）、
+    # 末端也是圓頂（tip，藏在手掌裡）；肩頭、手臂根部抄軀幹的法線、手掌靠手腕那段抄手臂的法線（nrm），交界的明暗連續；段數加到看不出稜角
     'oni': {'sh': (0.368, -0.01, 0.47), 'hang': 30.0, 'fwd': 0.1, 'cap': (0.06, 0.11, 0.12), 'cap_in': 0.05,
-            'tube': [(0.0, 0.08), (0.08, 0.077), (0.16, 0.068), (0.22, 0.06)], 'palm': 0.074},
+            'root': [(-0.075, 0.006), (-0.068, 0.05), (-0.052, 0.085), (-0.03, 0.105), (-0.008, 0.112)],
+            'tube': [(0.015, 0.104), (0.04, 0.09), (0.08, 0.08), (0.13, 0.073), (0.18, 0.066), (0.22, 0.06)],
+            'tip': [(0.235, 0.05), (0.247, 0.03), (0.252, 0.006)],
+            'palm': 0.074, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (12, 10), 'thumb_seg': (8, 6),
+            'nrm': {'src': 'torso', 'arm': (0.02, 0.09), 'cap': 0.9, 'palm': 0.9}},
 }
 WRIST_SKIN = {'chochin': '#f4c6a6'}  # 手腕：比手掌深一點的膚色（同色時細細一截在袖口陰影裡反而看起來發白）
 
@@ -242,6 +251,27 @@ def palm_at(key):
     return arm_end(key) + A['palm'] * 1.1 - rw * 1.15
 
 
+def transfer_normals(ob, src, weight):
+    """ob 的法線照抄 src 最近那一點的法線（卡通著色的明暗在交界連續）；weight(局部座標) → 0～1：1＝完全抄、0＝保留自己的。
+    做法和臉的貼片一樣（Data Transfer 的自訂法線），多一個頂點群組控制每個頂點抄多少；套用後刪掉群組（不匯出）"""
+    vg = ob.vertex_groups.new(name='nrmw')
+    for v in ob.data.vertices:
+        w = max(0.0, min(1.0, weight(v.co)))
+        if w > 0:
+            vg.add([v.index], w, 'REPLACE')
+    m = ob.modifiers.new('nrm', 'DATA_TRANSFER')
+    m.object = src
+    m.use_loop_data = True
+    m.data_types_loops = {'CUSTOM_NORMAL'}
+    m.loop_mapping = 'POLYINTERP_NEAREST'
+    m.vertex_group = 'nrmw'
+    m.mix_mode = 'REPLACE'
+    m.mix_factor = 1.0
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    ob.vertex_groups.remove(ob.vertex_groups['nrmw'])  # 套用後舊的參照失效，用名字找
+
+
 def build_arm(b, sx, bone, key, cover, skin, uv=None):
     """肩頭（cover 色）＋手臂管子（袖子 cover 色／光著手臂 skin 色）＋（袖口）＋手腕＋手掌＋小拇指；回傳 (轉軸, 方向, 手掌中心)"""
     A = ARMS[key]
@@ -251,20 +281,52 @@ def build_arm(b, sx, bone, key, cover, skin, uv=None):
     cx, cy, cz = A['cap']
     if uv:
         b.uv(uv)
-    b.sphere('shoulder', 1.0, tuple(sh - Vector((sx * A.get('cap_in', 0.0), 0, 0))), cover, bone, scale=(cx, cy, cz), rot=(0, -sx * math.radians(A['hang']) * A.get('cap_tilt', 0.5), 0), seg=12, rings=8)
-    prof = [(r, t) for t, r in A['tube']]
+    cs, cr = A.get('cap_seg', (12, 8))
+    cap = b.sphere('shoulder', 1.0, tuple(sh - Vector((sx * A.get('cap_in', 0.0), 0, 0))), cover, bone, scale=(cx, cy, cz), rot=(0, -sx * math.radians(A['hang']) * A.get('cap_tilt', 0.5), 0), seg=cs, rings=cr)
+    prof = [(r, t) for t, r in A.get('root', []) + A['tube'] + A.get('tip', [])]
     if uv and A.get('sleeve'):
         b.uv(uv)
-    b.lathe('sleeve' if A.get('sleeve') else 'arm', prof, tuple(sh), cover if A.get('sleeve') else skin, bone, seg=12, rot=rot)
+    tube = b.lathe('sleeve' if A.get('sleeve') else 'arm', prof, tuple(sh), cover if A.get('sleeve') else skin, bone, seg=A.get('seg', 12), rot=rot)
     if A.get('sleeve'):
         t = A['sleeve']
         b.torus('cuff', A['tube'][-1][1] + 0.004, 0.012, tuple(sh + dr * t), A.get('trim', HEM), bone, rot=rot, seg=10, tube=4)
         b.lathe('wrist', [(r, t) for t, r in A['wrist']], tuple(sh), WRIST_SKIN.get(key, skin), bone, seg=10, rot=rot)
     pc = sh + dr * palm_at(key)
     pr = A['palm']
-    b.sphere('palm', pr, tuple(pc), skin, bone, scale=(1.0, 0.88, 1.1), rot=rot, seg=10, rings=7)
-    b.sphere('thumb', pr * 0.42, tuple(pc + Vector((-sx * pr * 0.35, -pr * 0.72, pr * 0.2))), skin, bone, seg=6, rings=4)
+    ps, prr = A.get('palm_seg', (10, 7))
+    palm = b.sphere('palm', pr, tuple(pc), skin, bone, scale=(1.0, 0.88, 1.1), rot=rot, seg=ps, rings=prr)
+    ts, tr = A.get('thumb_seg', (6, 4))
+    b.sphere('thumb', pr * 0.42, tuple(pc + Vector((-sx * pr * 0.35, -pr * 0.72, pr * 0.2))), skin, bone, seg=ts, rings=tr)
+    N = A.get('nrm')
+    if N:
+        src = next(p for p in b.parts if p.name.split('.')[0] == N['src'])
+        t0, t1 = N['arm']
+        transfer_normals(tube, src, lambda co: 1.0 - smooth((co.z - t0) / (t1 - t0)))  # 手臂根部（局部 z ＝ 沿手臂離轉軸多遠）抄軀幹
+        transfer_normals(cap, src, lambda co: N['cap'])                                # 肩頭幾乎全抄軀幹（看起來是軀幹鼓出來的一塊）
+        k = N['palm']
+        transfer_normals(palm, tube, lambda co: 1.0 - smooth((co.z / pr + 1.0) / (2 * k)))  # 手掌靠手腕那段（局部 z 從 −pr 起）抄手臂
     return sh, dr, pc
+
+
+def arm_ao_fade(ob, names, arm_parts, reach=0.06):
+    """bake_ao 的 fade：手臂零件（arm_parts）不吃 AO；其他頂點離手臂零件 reach 公尺以內，AO 從 0 漸變回 1"""
+    from mathutils.kdtree import KDTree
+    part = [d.value for d in ob.data.attributes['jpart'].data]
+    mw = ob.matrix_world
+    arm = [i for i, k in enumerate(part) if names[k] in arm_parts]
+    kd = KDTree(len(arm))
+    for n, i in enumerate(arm):
+        kd.insert(mw @ ob.data.vertices[i].co, n)
+    kd.balance()
+    out = {i: 0.0 for i in arm}
+    aset = set(arm)
+    for v in ob.data.vertices:
+        if v.index in aset:
+            continue
+        _, _, d = kd.find(mw @ v.co)
+        if d < reach:
+            out[v.index] = smooth(d / reach)
+    return out
 
 
 def build_chochin(form=0):
@@ -475,6 +537,7 @@ def build_chochin(form=0):
     objs = [body] + ([glow] if glow else [])
     joints.run(body, arm, CHOCHIN_JOINTS, names, '提燈小僧' + ('' if not form else f'（化身{form}）'), pending=None)
     lib.export_glb(OUT + '/chochin-kozo' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
+    joints.export_ids(body, arm, IDS + '/' + 'chochin-kozo' + ('' if not form else f'-f{form}') + '-ids.glb', objs[1:])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形（以前回傳的是「面」）
 
 
@@ -640,6 +703,7 @@ def build_kappa(form=0):
     })
     joints.run(body, arm, KAPPA_JOINTS, names, '河童' + ('' if not form else f'（化身{form}）'), pending=JOINTS_PENDING.get('kappa'))
     lib.export_glb(OUT + '/kappa' + ('' if not form else f'-f{form}') + '.glb', [body, glow, arm], animations=True)
+    joints.export_ids(body, arm, IDS + '/' + 'kappa' + ('' if not form else f'-f{form}') + '-ids.glb', [glow])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in (body, glow) for p in o.data.polygons)  # 三角形
 
 
@@ -674,13 +738,14 @@ def build_oni(form=0):
     b = Builder(atlas_white=rect_uv(CA['white'], 0.5, 0.5))
     cyl = lambda key: ('cyl', lambda s_, t_: rect_uv(CA[key], s_, t_))  # noqa: E731
     # 身體：寬一點、胸前淺一點的紅
-    b.sphere('torso', 0.33, (0, 0, 0.42), O_SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=24, rings=16)
-    b.sphere('chest', 0.24, (0, -0.11, 0.48), O_SKIN_D, 'body', scale=(1.0, 0.7, 0.8), seg=16, rings=10)
+    # 三角形（D109 第四版）：手臂 16 段、手掌 12×10 多出約 1000 個，從遠處看不到的地方省：身體 22 段、胸 14、虎皮 22、腰繩 20、金棒的釘 5×3、鐵箍 12、腳 10×5、手環 10、化身二的鼓 8×5、腰帶 24、鼓環 28
+    b.sphere('torso', 0.33, (0, 0, 0.42), O_SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=22, rings=16)
+    b.sphere('chest', 0.24, (0, -0.11, 0.48), O_SKIN_D, 'body', scale=(1.0, 0.7, 0.8), seg=14, rings=10)
     # 虎皮腰布：腰下一圈黃底、三條深色條紋
     # 虎皮（第二版）：條紋畫在貼圖上（第一版是幾顆深色球，近看像斑點）
-    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(1.14, 1.0, 0.52), seg=24, rings=10)
+    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(1.14, 1.0, 0.52), seg=22, rings=10)
     # 和風配件（docs/37 7.12）：虎皮腰布上緣一條粗繩腰帶＋前面的結與兩條垂繩
-    b.torus('obi', 0.335, 0.026, (0, 0, 0.45), O_OBI, 'body', seg=24, tube=4, scale=(1.1, 0.97, 1))
+    b.torus('obi', 0.335, 0.026, (0, 0, 0.45), O_OBI, 'body', seg=20, tube=4, scale=(1.1, 0.97, 1))
     b.sphere('obiknot', 0.05, (0, -0.325, 0.45), O_OBI, 'body', scale=(1.3, 0.8, 1), seg=8, rings=5)
     for sx in (-1, 1):
         b.box('obitail', (0.025, 0.02, 0.14), (sx * 0.035, -0.33, 0.38), O_OBI, 'body', rot=(0.1, 0, sx * 0.18))
@@ -693,7 +758,7 @@ def build_oni(form=0):
         if form:
             # 化身：金手環（手腕上）
             tw, wr = ARMS['oni']['tube'][-1]
-            b.torus('bangle', wr + 0.01, 0.02, tuple(sh + dr * (tw - 0.035)), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=12, tube=4)
+            b.torus('bangle', wr + 0.01, 0.02, tuple(sh + dr * (tw - 0.035)), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=10, tube=4)
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
     # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）；D109：握在下垂的右手裡，往上經過肩膀外側、靠到肩後
     c0 = grip - Vector((0.02, -0.03, 0.08))
@@ -712,15 +777,15 @@ def build_oni(form=0):
         for k in range(6):
             a = k / 6 * math.pi * 2 + r * 0.5
             pt = ctr + (ax * math.cos(a) + ay * math.sin(a)) * rad
-            b.sphere('stud', 0.026, tuple(pt), O_STUD, 'armR', seg=6, rings=4)
+            b.sphere('stud', 0.026, tuple(pt), O_STUD, 'armR', seg=5, rings=3)
     for t in (0.72, 0.9):  # 金棒的鐵箍（兩圈深色鐵帶，一般就有；化身再加金箍）
-        b.torus('ironband', 0.05 + 0.05 * t + 0.008, 0.014, tuple(c0 + d * t), O_IRON, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=14, tube=4)
+        b.torus('ironband', 0.05 + 0.05 * t + 0.008, 0.014, tuple(c0 + d * t), O_IRON, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=12, tube=4)
     if form:
-        b.torus('clubband', 0.085, 0.02, tuple(c0 + d * 0.45), GOLD, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=14, tube=4)
+        b.torus('clubband', 0.085, 0.02, tuple(c0 + d * 0.45), GOLD, 'armR', rot=(math.acos(max(-1, min(1, dn.z))), 0, -math.atan2(dn.x, dn.y)), seg=12, tube=4)
     # 腳：短腿＋大腳
     for sx, bone in ((-1, 'legL'), (1, 'legR')):
         rod(b, 'leg', (sx * 0.15, 0, 0.22), (sx * 0.15, -0.02, 0.08), 0.095, 0.085, O_SKIN, bone, seg=10)
-        b.sphere('foot', 0.13, (sx * 0.15, -0.08, 0.06), O_SKIN_D, bone, scale=(1.0, 1.4, 0.5), seg=10, rings=6)
+        b.sphere('foot', 0.13, (sx * 0.15, -0.08, 0.06), O_SKIN_D, bone, scale=(1.0, 1.4, 0.5), seg=10, rings=5)
     # 頭：同一套臉的規則；嘴是咧開的小嘴＋兩顆小獠牙
     b.sphere('head', HR, (0, 0, HC_Z), O_SKIN, 'head', scale=HS, seg=24, rings=16)  # 32×20 → 24×16（減面，同提燈小僧）
     b.uv(cyl('hair'))
@@ -739,19 +804,19 @@ def build_oni(form=0):
     g = Builder()
     if form >= 2:
         # 鬼神：腰上一條發光的金色注連繩（胸前三顆發光點在轉檯圖上看起來像斑點，改成繩）
-        g.torus('belt', 0.35, 0.04, (0, 0, 0.36), O_MARK, 'body', scale=(1.1, 0.96, 1), seg=28, tube=5)
+        g.torus('belt', 0.35, 0.04, (0, 0, 0.36), O_MARK, 'body', scale=(1.1, 0.96, 1), seg=24, tube=5)
         # 背後一圈雷鼓（不接觸身體，像風神雷神的鼓環）
-        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=32, tube=5)
+        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=28, tube=5)
         for k in range(6):
             a = k / 6 * math.pi * 2
-            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=8, rings=6)
+            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=8, rings=5)
     audit.run(b.parts + g.parts, ONI_SPEC, '赤鬼' + ('' if not form else f'（化身{form}）'))
     humans_jp.tri_report(b)
     humans_jp.tri_report(g)
     bake.shade_face(b.parts, {'head', 'eye', 'blush', 'mouth'}, HC_Z, HR)  # 臉的暖色陰影（docs/37 7.9）
     names = joints.tag(b.parts)  # 關節稽核要分得出哪個頂點是哪個零件
     body = b.join('AkaOni')
-    bake.bake_ao(body)  # 接縫的接觸陰影（腰帶、腰布、手環、角根、頭髮邊）
+    bake.bake_ao(body, fade=arm_ao_fade(body, names, {'shoulder', 'arm', 'palm', 'thumb'}))  # 接縫的接觸陰影（腰帶、腰布、手環、角根、頭髮邊）；手臂一帶不吃 AO（D109 第四版：兩側暗度不同會看到接縫）
     objs = [body]
     glowobj = None
     if g.parts:
@@ -784,6 +849,7 @@ def build_oni(form=0):
     })
     joints.run(body, arm, ONI_JOINTS, names, '赤鬼' + ('' if not form else f'（化身{form}）'), pending=JOINTS_PENDING.get('aka-oni'))
     lib.export_glb(OUT + '/aka-oni' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
+    joints.export_ids(body, arm, IDS + '/' + 'aka-oni' + ('' if not form else f'-f{form}') + '-ids.glb', objs[1:])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形
 
 

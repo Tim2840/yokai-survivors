@@ -306,9 +306,46 @@ def audit_joints(ob, arm, spec, names):
     return problems, rows
 
 
+CLASSES = {}  # 網格名 → 每個頂點的零件分類（1 軀幹、2 肩頭與手臂、3 手掌、0 其他）：接縫檢查的分類版模型用
+
+
+def classify(ob, spec, names):
+    part = [d.value for d in ob.data.attributes[ATTR].data]
+    torso = set(spec.get('seam_torso', spec['torso']))  # 接縫檢查只比和手臂同色的那塊軀幹（虎皮腰布、肚子的白圈是顏色不同，不是明暗）
+    armp = set(n for j in spec.get('arms', []) for k in ('cap', 'upper', 'wrist') for n in j.get(k, []))
+    palm = set(n for j in spec.get('arms', []) for n in j.get('palm', []))
+    out = []
+    for k in part:
+        nm = names[k]
+        out.append(1 if nm in torso else 2 if nm in armp else 3 if nm in palm else 0)
+    return out
+
+
+def export_ids(ob, arm, path, others=()):
+    """匯出「零件分類版」的模型（docs/29 4e 第 7 項的接縫檢查用）：同一個網格與骨架，頂點色換成 軀幹＝紅、肩頭與手臂＝綠、手掌＝藍、其他＝黑。
+    要在正式匯出之後呼叫（會改掉頂點色）"""
+    import os
+    cls = CLASSES.get(ob.name)
+    if cls is None:
+        return
+    col = ob.data.color_attributes['Color']
+    pal = {0: (0, 0, 0, 1), 1: (1, 0, 0, 1), 2: (0, 1, 0, 1), 3: (0, 0, 1, 1)}
+    for li, loop in enumerate(ob.data.loops):
+        col.data[li].color = pal[cls[loop.vertex_index]]
+    for o in others:  # 發光的配件（化身二的腰帶、鼓環…）：黑色，照樣擋住後面的東西（不然算圖和分類圖對不上）
+        if o is None or 'Color' not in o.data.color_attributes:
+            continue
+        for d in o.data.color_attributes['Color'].data:
+            d.color = (0, 0, 0, 1)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    import lib
+    lib.export_glb(path, [ob, arm] + [o for o in others if o is not None], animations=True)
+
+
 def run(ob, arm, spec, names, label, strict=True, pending=None):
     """pending：還沒輪到改的模型（寫原因）：照樣量、印紅字，但不擋匯出。清單在 build.py 的 JOINTS_PENDING，單元測試守著只准變少"""
     problems, rows = audit_joints(ob, arm, spec, names)
+    CLASSES[ob.name] = classify(ob, spec, names)
     ob.data.attributes.remove(ob.data.attributes[ATTR])  # 只給稽核用，不匯出
     print(f'── 關節稽核・零件版（docs/29 4e）：{label} ──')
     for r in rows:

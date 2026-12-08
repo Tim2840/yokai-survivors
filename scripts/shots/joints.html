@@ -10,7 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lit } from '/src/art/materials.ts';
 const q = new URLSearchParams(location.search);
 const W = 440, H = 440;
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -35,16 +35,29 @@ root.traverse((o) => {
   o.frustumCulled = false;
 });
 scene.add(root);
+// 接縫檢查（docs/29 4e 第 7 項）：?ids=<同一個模型的「零件分類」版>（建模時另外匯出：軀幹＝紅、肩頭與手臂＝綠、手掌＝藍、其他＝黑）
+let idsRoot = null, idsMixer = null, idsClips = {};
+if (q.get('ids')) {
+  const gi = await new GLTFLoader().loadAsync(q.get('ids'));
+  idsRoot = gi.scene;
+  idsRoot.visible = false;
+  idsRoot.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshBasicMaterial({ vertexColors: true }); o.frustumCulled = false; } });
+  scene.add(idsRoot);
+  idsMixer = new THREE.AnimationMixer(idsRoot);
+  idsClips = Object.fromEntries(gi.animations.map((c) => [c.name, c]));
+}
 const mixer = new THREE.AnimationMixer(root);
 const clips = Object.fromEntries(g.animations.map((c) => [c.name, c]));
 let action = null;
 // 擺姿勢：某個動畫的第 t（0～1）處
 window.__pose = (clip, t) => {
-  mixer.stopAllAction();
-  if (!clip || !clips[clip]) { root.traverse((o) => o.isSkinnedMesh && o.skeleton.pose()); return; }
-  action = mixer.clipAction(clips[clip]);
-  action.reset().play();
-  mixer.setTime(clips[clip].duration * t);
+  for (const [m, r, cs] of [[mixer, root, clips], [idsMixer, idsRoot, idsClips]]) {
+    if (!m) continue;
+    m.stopAllAction();
+    if (!clip || !cs[clip]) { r.traverse((o) => o.isSkinnedMesh && o.skeleton.pose()); continue; }
+    m.clipAction(cs[clip]).reset().play();
+    m.setTime(cs[clip].duration * t);
+  }
 };
 window.__view = (label, bone, yawDeg, pitchDeg, dist, clip, t) => {
   window.__pose(clip, t);
@@ -57,6 +70,47 @@ window.__view = (label, bone, yawDeg, pitchDeg, dist, clip, t) => {
   cam.lookAt(p);
   document.getElementById('lab').textContent = label;
   renderer.render(scene, cam);
+};
+// 讀畫面（sRGB 0～255，第 0 列在下面）
+const gl = renderer.getContext();
+const grab = () => { const a = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+// 接縫的明暗跳變：同一個姿勢與鏡頭各畫三次——遊戲材質（亮度）、零件分類（顏色）、深度；沿著「軀幹↔手臂」「手臂↔手掌」的交界，
+// 在交界兩側各往內 off 像素取亮度相減；兩邊深度差太多（手臂擋在軀幹前面＝輪廓，不是接縫）的不算
+window.__seam = (bone, yawDeg, pitchDeg, dist, clip, t, off = 3, maxDz = 0.03) => {
+  window.__view('', bone, yawDeg, pitchDeg, dist, clip, t);
+  const L = grab();
+  const bg = scene.background, tm = renderer.toneMapping;
+  root.visible = false; idsRoot.visible = true; scene.background = new THREE.Color(0, 0, 0); renderer.toneMapping = THREE.NoToneMapping;
+  renderer.render(scene, cam);
+  const C = grab();
+  const mats = [];
+  const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  idsRoot.traverse((o) => { if (o.isMesh) { mats.push([o, o.material]); o.material = dm; } });
+  scene.background = new THREE.Color(1, 1, 1);
+  renderer.render(scene, cam);
+  const D = grab();
+  for (const [o, m] of mats) o.material = m;
+  root.visible = true; idsRoot.visible = false; scene.background = bg; renderer.toneMapping = tm;
+  renderer.render(scene, cam);
+  const cls = (i) => { const r = C[i * 4], g = C[i * 4 + 1], b = C[i * 4 + 2]; if (r > 170 && g < 80 && b < 80) return 1; if (g > 170 && r < 80 && b < 80) return 2; if (b > 170 && r < 80 && g < 80) return 3; return 0; };
+  const n = cam.near, f = cam.far;
+  const vz = (i) => { const d = (D[i * 4] * (255 / 256) + D[i * 4 + 1] * (255 / 256) / 256 + D[i * 4 + 2] * (255 / 256) / 65536 + D[i * 4 + 3] / 16777216) / 255; const z = 2 * d - 1; return (2 * n * f) / (f + n - z * (f - n)); };
+  const lum = (i) => 0.2126 * L[i * 4] + 0.7152 * L[i * 4 + 1] + 0.0722 * L[i * 4 + 2];
+  const out = { shoulder: [], wrist: [] };
+  for (let y = off + 1; y < H - off - 1; y++) for (let x = off + 1; x < W - off - 1; x++) {
+    const i = y * W + x, a = cls(i);
+    if (a !== 2) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const j = (y + dy) * W + (x + dx), b = cls(j);
+      if (b !== 1 && b !== 3) continue;
+      const pa = (y - dy * off) * W + (x - dx * off), pb = (y + dy * (off + 1)) * W + (x + dx * (off + 1));
+      if (cls(pa) !== 2 || cls(pb) !== b) continue;
+      if (Math.abs(vz(pa) - vz(pb)) > maxDz) continue;
+      (b === 1 ? out.shoulder : out.wrist).push(Math.abs(lum(pa) - lum(pb)));
+    }
+  }
+  const st = (v) => { if (!v.length) return { n: 0, mean: 0, p90: 0 }; const s2 = [...v].sort((p, q2) => p - q2); return { n: v.length, mean: v.reduce((p, q2) => p + q2, 0) / v.length, p90: s2[Math.floor(0.9 * (s2.length - 1))] }; };
+  return { shoulder: { ...st(out.shoulder), raw: out.shoulder }, wrist: { ...st(out.wrist), raw: out.wrist } };
 };
 window.__ready = true;
 </script></body></html>
