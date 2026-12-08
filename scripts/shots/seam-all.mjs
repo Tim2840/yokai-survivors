@@ -3,8 +3,7 @@
 // SEAM_MODELS：已經改成「看不出接縫」做法的角色（D109 第四版：赤鬼先當樣張，主 session 看過再加提燈小僧、河童）。只准變多（tests/unit/jointsAudit.test.ts 守著）
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-export const SEAM_MODELS = ['aka-oni'];
-const TEX = { 'chochin-kozo': 'src/assets/textures/chochin-atlas.png', kappa: 'src/assets/textures/kappa-atlas.png', 'aka-oni': 'src/assets/textures/oni-atlas.png' };
+export const SEAM_MODELS = ['aka-oni', 'chochin-kozo', 'kappa'];
 const up = async () => { try { await fetch('http://localhost:5173/'); return true; } catch { return false; } };
 let vite = null;
 if (!(await up())) {
@@ -12,10 +11,11 @@ if (!(await up())) {
   for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 1000));
 }
 const failed = [];
-for (const id of SEAM_MODELS) for (const f of ['', '-f1', '-f2']) {
+for (const id of SEAM_MODELS) for (const f of ['', '-f1', '-f2']) {  // 一般型一定要量（化身的交界被配件擋住時，以一般型為準）
   const glb = `src/assets/models/${id}${f}.glb`, ids = `screenshots/ids/${id}${f}-ids.glb`;
   if (!existsSync(ids)) { console.log(`   ✗ 找不到 ${ids}（build.py 沒匯出零件分類版）`); failed.push(glb); continue; }
-  try { execFileSync('node', ['scripts/shots/seam.mjs', glb, ids, TEX[id]], { stdio: 'inherit', env: { ...process.env, NODE_PATH: 'node_modules' } }); }
+  // 不套貼圖：量的是形狀與明暗的接縫（法線、AO），貼圖花紋（提燈小僧的青海波）會蓋掉它——提燈小僧套貼圖時 main 版本也只差底噪 1.7
+  try { execFileSync('node', ['scripts/shots/seam.mjs', glb, ids], { stdio: 'inherit', env: { ...process.env, NODE_PATH: 'node_modules' } }); }
   catch { failed.push(glb); }
 }
 if (vite) process.kill(-vite.pid);

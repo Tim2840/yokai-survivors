@@ -175,6 +175,9 @@ def audit_joints(ob, arm, spec, names):
 
         def hidden(i):
             return ax0 is not None and (rest[i] - head).dot(ax0) <= cap_end
+
+        def in_cap(i):  # 在肩頭裡面（看不到）
+            return cap_bvh is not None and _signed([cap_bvh], rest[i]) < 0
         vis = [i for i in body if not hidden(i)]
         rest_pen, ri = max(((-_signed(tb, rest[i]), i) for i in vis), default=(0.0, None))
         row['靜止穿入（公分）'] = round(max(0.0, rest_pen) * 100, 1)
@@ -196,11 +199,19 @@ def audit_joints(ob, arm, spec, names):
                 v = rest[i] - head
                 return (v - ax * v.dot(ax)).length
             # ③ 手臂是一條連續漸細的管子：沿手臂分段量外輪廓半徑，相鄰兩段差 ≤ 20%
-            if not tube:
+            # 只量看得到的頂點（在軀幹、肩頭外面）：手臂根部的圓頂、喇叭口藏在肩頭與軀幹裡（D109 第四版）
+            # 也不量插進手掌裡的末端（圓頂藏在手掌裡）；「手掌包住手腕」照樣用整條手臂的末端量
+            p_start = min((rest[i] - head).dot(ax) for i in palm_main)
+            t_end = max(((rest[i] - head).dot(ax) for i in tube), default=0.0)
+            tube_v = [i for i in tube if _signed(tb, rest[i]) > 0 and not in_cap(i) and (rest[i] - head).dot(ax) <= p_start + 0.005]
+            if not tube_v:
                 problems.append(f'{n}：找不到手臂（上臂／手腕）零件')
             else:
+                # 範圍＝看得到的那段；每段的半徑用那一段所有的頂點（旋轉體同一圈半徑一樣，交界那圈只露出一部分也量得準）
+                tv = [(rest[i] - head).dot(ax) for i in tube_v]
+                t0, t1 = min(tv), max(tv)
+                tube = [i for i in tube if t0 <= (rest[i] - head).dot(ax) <= t1]
                 ts = [(rest[i] - head).dot(ax) for i in tube]
-                t0, t1 = min(ts), max(ts)
                 nb = RULES['tube_bins']
                 bins = [[] for _ in range(nb)]
                 for i, t in zip(tube, ts):
@@ -211,13 +222,28 @@ def audit_joints(ob, arm, spec, names):
                 worst = max(steps, default=0.0)
                 if worst > RULES['tube_step']:
                     problems.append(f'{n}：手臂不是連續漸細的一條：相鄰兩段的半徑差 {worst:.0%}（上限 {RULES["tube_step"]:.0%}；外輪廓 {row["手臂外輪廓（公分）"]} 公分）——看起來像幾段圓柱拼起來、斷開')
-                rw = prof[-1] if prof else 0.0
+                # 手腕＝手臂進到手掌那裡的半徑：每個手臂零件（旋轉體）各自的圈 (位置, 半徑) 內插到手掌開始處，取跨過那裡的零件裡最粗的
+                rings = {}
+                for i in up + wr:
+                    t = round((rest[i] - head).dot(ax), 4)
+                    key = (part[i], t)
+                    rings[key] = max(rings.get(key, 0.0), perp(i))
+                by_part = {}
+                for (pk, t), r in rings.items():
+                    by_part.setdefault(pk, []).append((t, r))
+                cand = []
+                for pts in by_part.values():
+                    pts.sort()
+                    for (ta, ra), (tb2, rb) in zip(pts, pts[1:]):
+                        if ta <= p_start <= tb2:
+                            cand.append(ra + (rb - ra) * (p_start - ta) / max(tb2 - ta, 1e-9))
+                rw = max(cand) if cand else (prof[-1] if prof else 0.0)
                 rp = max(perp(i) for i in palm_main)
                 row['手腕／手掌'] = f'{rw:.3f}／{rp:.3f}（{rw / rp:.0%}）'
                 lo, hi = RULES['wrist_palm']
                 if not lo <= rw / rp <= hi:
                     problems.append(f'{n}：手腕半徑是手掌的 {rw / rp:.0%}（要 {lo:.0%}～{hi:.0%}）——' + ('手腕太細，手和手臂像斷開' if rw / rp < lo else '手腕和手掌一樣粗，看不出手腕'))
-                ov = t1 - min((rest[i] - head).dot(ax) for i in palm_main)
+                ov = t_end - p_start
                 row['手掌包住手腕'] = f'{ov:.3f}（要 ≥ 手腕半徑 {rw:.3f}）'
                 if ov < rw:
                     problems.append(f'{n}：手掌只包住手腕末端 {ov:.3f} 公尺（要 ≥ 手腕半徑 {rw:.3f}）——手腕要插進手掌裡')

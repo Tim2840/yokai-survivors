@@ -76,7 +76,9 @@ const gl = renderer.getContext();
 const grab = () => { const a = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
 // 接縫的明暗跳變：同一個姿勢與鏡頭各畫三次——遊戲材質（亮度）、零件分類（顏色）、深度；沿著「軀幹↔手臂」「手臂↔手掌」的交界，
 // 在交界兩側各往內 off 像素取亮度相減；兩邊深度差太多（手臂擋在軀幹前面＝輪廓，不是接縫）的不算
+window.__seamPts = [];
 window.__seam = (bone, yawDeg, pitchDeg, dist, clip, t, off = 3, maxDz = 0.03) => {
+  window.__seamPts = [];
   window.__view('', bone, yawDeg, pitchDeg, dist, clip, t);
   const L = grab();
   const bg = scene.background, tm = renderer.toneMapping;
@@ -96,7 +98,20 @@ window.__seam = (bone, yawDeg, pitchDeg, dist, clip, t, off = 3, maxDz = 0.03) =
   const n = cam.near, f = cam.far;
   const vz = (i) => { const d = (D[i * 4] * (255 / 256) + D[i * 4 + 1] * (255 / 256) / 256 + D[i * 4 + 2] * (255 / 256) / 65536 + D[i * 4 + 3] / 16777216) / 255; const z = 2 * d - 1; return (2 * n * f) / (f + n - z * (f - n)); };
   const lum = (i) => 0.2126 * L[i * 4] + 0.7152 * L[i * 4 + 1] + 0.0722 * L[i * 4 + 2];
-  const out = { shoulder: [], wrist: [] };
+  // 取樣點的上下左右也要是同一塊（不然會取到旁邊別的零件反鋸齒的邊：河童左手的小黃瓜）
+  const solid = (i, c) => cls(i) === c && cls(i - 1) === c && cls(i + 1) === c && cls(i - W) === c && cls(i + W) === c;
+  const out = { shoulder: [], wrist: [], refShoulder: [], refWrist: [] };
+  // 底噪：同一塊（軀幹或手掌）上、交界附近（12 像素內）相隔同樣距離的兩點亮度差——貼圖的花紋（提燈小僧的青海波）本來就有明暗，
+  // 交界兩側的差要扣掉這個，量到的才是「接縫」而不是花紋
+  const near = new Uint8Array(W * H);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x;
+    if (cls(i) !== 2) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const b = cls((y + dy) * W + x + dx);
+      if (b === 1 || b === 3) for (let yy = Math.max(0, y - 12); yy < Math.min(H, y + 13); yy++) for (let xx = Math.max(0, x - 12); xx < Math.min(W, x + 13); xx++) near[yy * W + xx] |= b;
+    }
+  }
   for (let y = off + 1; y < H - off - 1; y++) for (let x = off + 1; x < W - off - 1; x++) {
     const i = y * W + x, a = cls(i);
     if (a !== 2) continue;
@@ -104,13 +119,24 @@ window.__seam = (bone, yawDeg, pitchDeg, dist, clip, t, off = 3, maxDz = 0.03) =
       const j = (y + dy) * W + (x + dx), b = cls(j);
       if (b !== 1 && b !== 3) continue;
       const pa = (y - dy * off) * W + (x - dx * off), pb = (y + dy * (off + 1)) * W + (x + dx * (off + 1));
-      if (cls(pa) !== 2 || cls(pb) !== b) continue;
+      if (!solid(pa, 2) || !solid(pb, b)) continue;
       if (Math.abs(vz(pa) - vz(pb)) > maxDz) continue;
       (b === 1 ? out.shoulder : out.wrist).push(Math.abs(lum(pa) - lum(pb)));
+      window.__seamPts.push([x, H - 1 - y, b, Math.abs(lum(pa) - lum(pb))]);
+    }
+  }
+  for (let y = off + 1; y < H - off - 1; y++) for (let x = off + 1; x < W - off - 1; x++) {
+    const i = y * W + x, c = cls(i);
+    if ((c !== 1 && c !== 3) || !(near[i] & c)) continue;
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const pa = (y - dy * off) * W + (x - dx * off), pb = (y + dy * (off + 1)) * W + (x + dx * (off + 1));
+      if (!solid(pa, c) || !solid(pb, c)) continue;
+      if (Math.abs(vz(pa) - vz(pb)) > maxDz) continue;
+      (c === 1 ? out.refShoulder : out.refWrist).push(Math.abs(lum(pa) - lum(pb)));
     }
   }
   const st = (v) => { if (!v.length) return { n: 0, mean: 0, p90: 0 }; const s2 = [...v].sort((p, q2) => p - q2); return { n: v.length, mean: v.reduce((p, q2) => p + q2, 0) / v.length, p90: s2[Math.floor(0.9 * (s2.length - 1))] }; };
-  return { shoulder: { ...st(out.shoulder), raw: out.shoulder }, wrist: { ...st(out.wrist), raw: out.wrist } };
+  return { shoulder: { ...st(out.shoulder), raw: out.shoulder, ref: out.refShoulder }, wrist: { ...st(out.wrist), raw: out.wrist, ref: out.refWrist } };
 };
 window.__ready = true;
 </script></body></html>
