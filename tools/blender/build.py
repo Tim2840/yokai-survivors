@@ -186,15 +186,15 @@ HAIR_TEX = '#6a463c'
 # max_tris：玩家角色每一階 ≤ 8000 三角形（主 session 2026-12-04；docs/37 以前寫的 5727 是「面」，實際三角形是 11,276——稽核改量三角形，含發光網格）
 PLAYER_MAX_TRIS = 8000
 # 關節稽核・零件版（docs/29 4e，D109）：每隻的軀幹零件、肩（肩頭／上臂／手腕／手掌）、胯（腿的零件）
-def joint_spec(torso, cap, upper, wrist, palm, legs, head=('head',), seam_torso=None):
+def joint_spec(torso, cap, upper, wrist, palm, legs, head=('head',), seam_torso=None, cloth=(), hang_max=40.0):
     return {'torso': torso, 'head': list(head), 'seam_torso': list(seam_torso or torso[:1]),
-            'arms': [{'name': n, 'bone': b, 'cap': cap, 'upper': upper, 'wrist': wrist, 'palm': palm} for n, b in (('左肩', 'armL'), ('右肩', 'armR'))],
+            'arms': [{'name': n, 'bone': b, 'cap': cap, 'upper': upper, 'wrist': wrist, 'palm': palm, 'cloth': list(cloth), 'hang_max': hang_max} for n, b in (('左肩', 'armL'), ('右肩', 'armR'))],
             'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}
 
 
 # 暫不擋匯出的模型（寫原因）：照樣量、印紅字。只准是空的——tests/unit/jointsAudit.test.ts 守著
 JOINTS_PENDING = {}  # D109 三隻都改完（2026-12-07），清空；只准維持空的
-CHOCHIN_JOINTS = joint_spec(['robe'], ['shoulder'], ['sleeve'], ['wrist'], ['palm', 'thumb'], ['tabi'])
+CHOCHIN_JOINTS = joint_spec(['robe'], ['shoulder'], [], ['wrist'], ['palm', 'thumb'], ['tabi'], cloth=['sleeve', 'sode', 'cuff'], hang_max=45.0)  # D109 第五版：寬袖是配件（量穿入，不量手臂外輪廓）
 KAPPA_JOINTS = joint_spec(['torso', 'shell'], ['shoulder'], ['arm'], [], ['palm', 'thumb'], ['leg'])
 ONI_JOINTS = joint_spec(['torso', 'chest', 'cloth'], ['shoulder'], ['arm'], [], ['palm', 'thumb'], ['leg'])
 CHOCHIN_SPEC = {'hat': {'hat': ['hat'], 'hair': ['hair'], 'ears': ['ear']}, 'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'loose_ok': ['halo', 'haloflame', 'minilamp', 'minicap'], 'max_tris': PLAYER_MAX_TRIS}
@@ -208,27 +208,31 @@ CHOCHIN_SPEC = {'hat': {'hat': ['hat'], 'hair': ['hair'], 'ears': ['ear']}, 'hea
 # tube [(離轉軸, 半徑)…] 手臂的外形、palm 手掌半徑、sleeve 袖子在哪裡結束（None＝光著手臂；提燈小僧：袖子到這裡，之後是手腕）
 ARMS = {
     # 提燈小僧的僧衣是下寬的吊鐘：轉軸放在僧衣表面外一點、肩頭往內收（cap_in）深深嵌進去，袖子細一點，不然垂下的袖子內側會一路貼進僧衣
-    'chochin': {'sh': (0.24, -0.01, 0.51), 'hang': 39.5, 'fwd': 0.05, 'cap': (0.05, 0.1, 0.1), 'cap_in': 0.04, 'cap_tilt': 0.9,
-                # D109 第四版（同赤鬼）：袖子根部喇叭狀＋圓頂、16 段；手腕末端圓頂插進手掌；肩頭與袖根抄僧衣的法線、手掌靠手腕那段抄手腕的法線
-                'root': [(-0.058, 0.005), (-0.046, 0.05), (-0.026, 0.072), (-0.006, 0.079)],
-                'tube': [(0.012, 0.076), (0.035, 0.068), (0.07, 0.06), (0.11, 0.056), (0.15, 0.054), (0.19, 0.052)], 'sleeve': 0.19,
-                'wrist': [(0.175, 0.045), (0.26, 0.044)], 'wrist_tip': [(0.272, 0.036), (0.28, 0.02), (0.283, 0.005)], 'palm': 0.055,
-                'seg': 16, 'wrist_seg': 12, 'cap_seg': (12, 8), 'palm_seg': (12, 9), 'thumb_seg': (8, 6),
+    # D109 第五版（使用者授權：袖子像一根獨立的筒）：和服的寬袖——袖子從肩膀連著衣身往外下垂、越往袖口越寬，
+    # 袖子下面垂著一個袋（sode）；袖口往內收一圈（像布反摺），手腕從裡面伸出來。袖子是配件（和僧衣同一塊布），接縫檢查量手腕↔手掌
+    'chochin': {'sh': (0.263, -0.01, 0.5), 'hang': 44.0, 'fwd': 0.05, 'cap': (0.05, 0.11, 0.105), 'cap_in': 0.044, 'cap_dz': 0.012, 'cap_tilt': 0.9,
+                'root': [(-0.058, 0.005), (-0.04, 0.058), (-0.01, 0.078)],
+                'tube': [(0.03, 0.071), (0.08, 0.073), (0.12, 0.081), (0.155, 0.091), (0.18, 0.097), (0.188, 0.088), (0.18, 0.05)],
+                'sleeve': 0.183, 'cuff_r': 0.095, 'sleeve_bag': {'at': 0.1, 'drop': 0.07, 'out': 0.03, 'r': (0.055, 0.085, 0.1), 'seg': (12, 7)},
+                'wrist': [(0.15, 0.046), (0.25, 0.044)], 'wrist_tip': [(0.262, 0.036), (0.27, 0.02), (0.273, 0.005)], 'palm': 0.055, 'palm_start': 0.207,
+                'seg': 16, 'wrist_seg': 10, 'cap_seg': (10, 8), 'palm_seg': (12, 8), 'thumb_seg': (8, 6), 'cuff_seg': 10,
                 'nrm': {'src': 'robe', 'arm': (0.02, 0.08), 'cap': 0.9, 'palm': 0.9}},
-    'kappa': {'sh': (0.315, -0.01, 0.47), 'hang': 33.0, 'fwd': 0.12, 'cap': (0.055, 0.09, 0.1), 'cap_in': 0.04,
-              # D109 第四版（同赤鬼）
-              'root': [(-0.065, 0.005), (-0.058, 0.038), (-0.045, 0.064), (-0.026, 0.078), (-0.007, 0.083)],
-              'tube': [(0.013, 0.079), (0.035, 0.071), (0.07, 0.062), (0.11, 0.053), (0.15, 0.048), (0.2, 0.046)],
-              'tip': [(0.212, 0.04), (0.222, 0.025), (0.226, 0.005)], 'palm': 0.06,
+    # D109 第五版（同赤鬼）：上臂根部半徑約軀幹半徑的 36%（0.117 ÷ 0.3255）、轉軸 → 手掌中心 0.213 → 0.173（短 19%）、肩點 0.45、手掌放大
+    'kappa': {'sh': (0.33, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.12, 'cap': (0.065, 0.12, 0.13), 'cap_in': 0.055,
+              'root': [(-0.075, 0.005), (-0.072, 0.037), (-0.065, 0.061), (-0.055, 0.081), (-0.043, 0.096), (-0.03, 0.107), (-0.015, 0.114), (-0.003, 0.117)],
+              'tube': [(0.013, 0.11), (0.03, 0.103), (0.048, 0.092), (0.065, 0.08), (0.078, 0.07), (0.11, 0.066)],
+              'tip': [(0.125, 0.058), (0.14, 0.036), (0.152, 0.005)], 'palm_start': 0.078, 'palm': 0.086,
               'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (12, 10), 'thumb_seg': (8, 6),
               'nrm': {'src': 'torso', 'arm': (0.02, 0.08), 'cap': 0.9, 'palm': 0.9}},
     # 赤鬼（D109 第四版樣張，使用者：「手臂還是跟身體分離」）：手臂根部往外擴成喇叭狀（root：從軀幹裡的圓頂一路張開到轉軸，切線接上軀幹）、
     # 末端也是圓頂（tip，藏在手掌裡）；肩頭、手臂根部抄軀幹的法線、手掌靠手腕那段抄手臂的法線（nrm），交界的明暗連續；段數加到看不出稜角
-    'oni': {'sh': (0.368, -0.01, 0.47), 'hang': 30.0, 'fwd': 0.1, 'cap': (0.06, 0.11, 0.12), 'cap_in': 0.05,
-            'root': [(-0.075, 0.006), (-0.068, 0.048), (-0.052, 0.081), (-0.03, 0.099), (-0.008, 0.105)],
-            'tube': [(0.015, 0.099), (0.04, 0.09), (0.08, 0.078), (0.12, 0.067), (0.155, 0.06), (0.22, 0.058)],
-            'tip': [(0.235, 0.05), (0.247, 0.03), (0.252, 0.006)],
-            'palm': 0.074, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (12, 10), 'thumb_seg': (8, 6),
+    # D109 第五版（使用者授權：手臂太細、像一根管子掛在身側）：玩偶的肥短手臂——上臂根部半徑約軀幹半徑的 36%（0.135 ÷ 0.37）、
+    # 整條縮短約 16%（轉軸 → 手掌中心 0.234 → 0.196）、肩點降到脖子以下（0.45）、往外再拉寬；手掌跟著放大（手腕／手掌 ≈ 0.82）
+    'oni': {'sh': (0.385, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.1, 'cap': (0.07, 0.14, 0.15), 'cap_in': 0.06,
+            'root': [(-0.09, 0.006), (-0.086, 0.045), (-0.078, 0.075), (-0.066, 0.1), (-0.052, 0.118), (-0.036, 0.132), (-0.018, 0.141), (-0.004, 0.145)],
+            'tube': [(0.015, 0.136), (0.035, 0.128), (0.055, 0.113), (0.075, 0.094), (0.09, 0.082), (0.13, 0.077)],
+            'tip': [(0.15, 0.07), (0.165, 0.045), (0.175, 0.006)], 'palm_start': 0.09,
+            'palm': 0.1, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (12, 10), 'thumb_seg': (8, 6),
             'nrm': {'src': 'torso', 'arm': (0.02, 0.09), 'cap': 0.9, 'palm': 0.9}},
 }
 WRIST_SKIN = {}  # D109 第四版：手腕和手掌同色（第三版的深一點膚色在接縫檢查量到 11.5 的跳變；手腕發白是法線的問題，已用法線轉移解決）
@@ -256,6 +260,8 @@ def arm_end(key):
 def palm_at(key):
     """手掌中心離轉軸多遠：手掌（沿手臂方向的半徑 1.1 × palm）包住手臂末端，重疊 1.15 × 手腕半徑"""
     A = ARMS[key]
+    if 'palm_start' in A:  # 第五版：直接指定手掌從哪裡開始（肥短手臂：手臂收細到手腕之後馬上接手掌）
+        return A['palm_start'] + A['palm'] * 1.1
     rw = (A.get('wrist') or A['tube'])[-1][1]
     return arm_end(key) + A['palm'] * 1.1 - rw * 1.15
 
@@ -291,14 +297,21 @@ def build_arm(b, sx, bone, key, cover, skin, uv=None):
     if uv:
         b.uv(uv)
     cs, cr = A.get('cap_seg', (12, 8))
-    cap = b.sphere('shoulder', 1.0, tuple(sh - Vector((sx * A.get('cap_in', 0.0), 0, 0))), cover, bone, scale=(cx, cy, cz), rot=(0, -sx * math.radians(A['hang']) * A.get('cap_tilt', 0.5), 0), seg=cs, rings=cr)
+    cap = b.sphere('shoulder', 1.0, tuple(sh - Vector((sx * A.get('cap_in', 0.0), 0, A.get('cap_dz', 0.0)))), cover, bone, scale=(cx, cy, cz), rot=(0, -sx * math.radians(A['hang']) * A.get('cap_tilt', 0.5), 0), seg=cs, rings=cr)
     prof = [(r, t) for t, r in A.get('root', []) + A['tube'] + A.get('tip', [])]
     if uv and A.get('sleeve'):
         b.uv(uv)
     tube = b.lathe('sleeve' if A.get('sleeve') else 'arm', prof, tuple(sh), cover if A.get('sleeve') else skin, bone, seg=A.get('seg', 12), rot=rot)
     if A.get('sleeve'):
         t = A['sleeve']
-        b.torus('cuff', A['tube'][-1][1] + 0.004, 0.012, tuple(sh + dr * t), A.get('trim', HEM), bone, rot=rot, seg=10, tube=4)
+        b.torus('cuff', A.get('cuff_r', A['tube'][-1][1] + 0.004), 0.012, tuple(sh + dr * t), A.get('trim', HEM), bone, rot=rot, seg=A.get('cuff_seg', 12), tube=4)
+        bag = A.get('sleeve_bag')
+        if bag:
+            # 袖子下面垂著的袋（和服的袂）：袖子中段往下、往外一點；同一塊布（同色、同貼圖）
+            bc = sh + dr * bag['at'] + Vector((sx * bag['out'], 0, -bag['drop']))
+            if uv:
+                b.uv(uv)
+            b.sphere('sode', 1.0, tuple(bc), cover, bone, scale=bag['r'], seg=bag.get('seg', (14, 9))[0], rings=bag.get('seg', (14, 9))[1])
         wrist = b.lathe('wrist', [(r, t) for t, r in A['wrist'] + A.get('wrist_tip', [])], tuple(sh), WRIST_SKIN.get(key, skin), bone, seg=A.get('wrist_seg', 10), rot=rot)
     pc = sh + dr * palm_at(key)
     pr = A['palm']
@@ -358,6 +371,7 @@ def build_chochin(form=0):
     for sx in (-1, 1):
         rod(b, 'collar', (sx * 0.12, -0.11, 0.635), (-sx * 0.025, -0.268, 0.43), 0.04, 0.034, WHITE, 'body', seg=8)
     b.sphere('neck', 0.11, (0, 0, 0.63), SKIN, 'body', seg=10, rings=6)
+    # 三角形（D109 第五版）：寬袖（袖子＋袋）又多約 650：袖子少兩圈、袋 12×7、手掌 12×8、手腕 10 段、肩頭 10×8、袖口 10 段、頭髮 38×24、頭 20×16（頭頂藏在斗笠裡）
     # 三角形（D109 第四版）：手臂 16 段、手掌 12×9 又多約 1000，從看不到的地方省：頭頂與頭髮藏在斗笠裡（頭 22×16、頭髮 40×26）、滾邊 20、腰帶 20、蝴蝶結 6×4、帽緣 16、帽帶 12、垂穗球 6×4、袈裟環 10、燈籠骨 12、燈籠紙 14×9、火冠 8×5、光背 20×4、光背火 6×3、小燈籠 8×5
     # 三角形（D109）：新的肩頭、手腕、手掌、勾子約 +650，化身二超過 8000 → 肩頭 12×7、耳朵與白襪 8×5、拿掉竹竿轉角的節、腰帶 5 段、光背 24×4、小燈籠 8×6、燈籠紙 16×10、帽緣 20 段、帽帶 16 段、竹節 6 段、袖口 10 段減回來
     # ── 袖子與手（D109，使用者：「手臂跟手掌直接連接身體顯得有些怪異」）──
@@ -369,9 +383,9 @@ def build_chochin(form=0):
     # ── 頭（第四版，使用者：「五官正確的位置」「瀏海跟後面頭髮分離」）──
     # 五官：眼睛在臉的上半部偏下（髮際線到下巴的 45% 處）、眼距約一個眼寬、嘴在 75% 處；位置用 head_y 算在表面上、依法線傾斜。
     # 頭髮：一整片貼著頭骨的外殼（hair_shell），髮際線是連續曲線，瀏海、鬢角、後頸同一片。
-    b.sphere('head', HR, (0, 0, HC_Z), SKIN, 'head', scale=HS, seg=22, rings=16)  # 32×22 → 24×16 → 22×16（D109 第四版：頭頂藏在斗笠裡）（減面；貼片貼在理想橢球外 2 公釐，面數少時仍在多面體外面）
+    b.sphere('head', HR, (0, 0, HC_Z), SKIN, 'head', scale=HS, seg=20, rings=16)  # 32×22 → 24×16 → 22×16（D109 第四版：頭頂藏在斗笠裡）（減面；貼片貼在理想橢球外 2 公釐，面數少時仍在多面體外面）
     b.uv(cyl('hair'))
-    hair_ob = hair_shell(b, 'hair', color=HAIR_TEX, seg=(40, 26))  # 56×36 → 44×28（36×24 時瀏海邊緣看得到階梯，臉部特寫抓到的）
+    hair_ob = hair_shell(b, 'hair', color=HAIR_TEX, seg=(38, 24))  # 56×36 → 44×28（36×24 時瀏海邊緣看得到階梯，臉部特寫抓到的）
     for sx in (-1, 1):
         b.sphere('ear', 0.075, (sx * 0.385, 0.02, 0.88), SKIN, 'head', scale=(0.55, 0.8, 1), seg=8, rings=5)
     # 第五版（docs/37 第一批）：臉是「畫出來的」——眼睛（虹彩漸層、瞳孔、兩個高光、上眼皮與睫毛）、嘴、腮紅都是貼圖，貼在貼著臉的薄片上。
@@ -573,8 +587,9 @@ K_ROPE = '#e8d8a8'  # 注連縄（稻草色）
 K_PAPER = '#fbfbf4'  # 紙垂
 K_CUC = '#4f9a3c'  # 胡瓜（河童的好物）
 K_GOLD = '#e8bd4a'  # 化身的金色（殼緣、盤緣）
+K_EYE_X, K_EYE_W = 0.168, 0.155  # D109 第五版：河童兩眼再拉開、眼睛大一點（眼距／眼寬 1.17，五官稽核 0.70～1.25）；paint_atlas 的大黑豆眼用同一個比例
 K_DISC = (0.58, -0.14, 0.5)  # 浮在右手上方外側的水盤（D109：手臂改從胸口上緣垂下，跟著往下、往外移開不碰手臂）
-KAPPA_SPEC = {'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第二批：改前 9236／9574／11014（暫定上限 12000）
+KAPPA_SPEC = {'mouth_proud': 0.075, 'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第二批：改前 9236／9574／11014（暫定上限 12000）
 
 
 def kappa_hairline(x, y):
@@ -653,10 +668,10 @@ def build_kappa(form=0):
     hair_shell(b, 'hair', kappa_hairline, K_HAIR_TEX, seg=(40, 26))
     # 第二版（docs/37 第二批）：眼睛與腮紅是畫出來的（同提燈小僧的做法；嘴仍是立體的黃色扁嘴）
     for sx in (-1, 1):
-        decal(b, 'eye', sx * 0.154, 0.9, EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002, n=(4, 4))  # D109：兩眼拉開 10%（0.14 → 0.154）
+        decal(b, 'eye', sx * K_EYE_X, 0.9, K_EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002, n=(4, 4))  # D109：兩眼拉開（0.14 → 0.154 → 0.168）、眼睛大一點
         decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001, n=(3, 3))
     bz = 0.725
-    b.sphere('beak', 0.1, (0, head_y(0, bz) + 0.035 - 0.0015, bz), (K_BEAK, '#f0a020'), 'head', scale=(1.25, 1.035, 0.45), seg=14, rings=9)  # D109：鳥喙加長（前後半徑 0.09 → 0.1035）；露出臉的長度 5.5 → 5.9 公分＝五官稽核「凸出 ≤ 6 公分」的上限（+15% 會到 6.9，不放寬）
+    b.sphere('beak', 0.1, (0, head_y(0, bz) + 0.035 - 0.0015, bz), (K_BEAK, '#f0a020'), 'head', scale=(1.25, 1.15, 0.45), seg=14, rings=9)  # D109：鳥喙加長（前後半徑 0.09 → 0.1035）；露出臉的長度 5.5 → 5.9 公分＝五官稽核「凸出 ≤ 6 公分」的上限（+15% 會到 6.9，不放寬）
     # 頭頂的盤子（白色淺盤）：邊緣壓在頭髮上，裡面的水是另一個會發光的網格
     DZ = HC_Z + HR * HS[2] * 0.9
     b.lathe('dish', [(0.0, -0.05), (0.2, -0.05), (0.235, 0.0), (0.24, 0.035), (0.2, 0.045), (0.17, 0.02), (0.0, 0.01)], (0, 0, DZ), K_DISH, 'head', seg=24)
@@ -814,16 +829,16 @@ def build_oni(form=0):
     for sx in (-1, 1):
         hx, hy = sx * 0.17, -0.08
         hz = HC_Z + HR * HS[2] * 0.72
-        b.lathe('horn', [(0.0, 0.0), (0.075, 0.0), (0.065, hl * 0.5), (0.04, hl * 0.85), (0.0, hl)], (hx, hy, hz), (O_HORN, '#f2c14e') if form else O_HORN, 'head', seg=12, rot=(0, sx * (0.28 if not form else 0.38), 0))
+        b.lathe('horn', [(0.0, 0.0), (0.075, 0.0), (0.065, hl * 0.5), (0.04, hl * 0.85), (0.0, hl)], (hx, hy, hz), (O_HORN, '#f2c14e') if form else O_HORN, 'head', seg=10, rot=(0, sx * (0.28 if not form else 0.38), 0))
     g = Builder()
     if form >= 2:
         # 鬼神：腰上一條發光的金色注連繩（胸前三顆發光點在轉檯圖上看起來像斑點，改成繩）
         g.torus('belt', 0.35, 0.04, (0, 0, 0.36), O_MARK, 'body', scale=(1.1, 0.96, 1), seg=24, tube=5)
         # 背後一圈雷鼓（不接觸身體，像風神雷神的鼓環）
-        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=28, tube=5)
+        g.torus('drumring', 0.55, 0.025, (0, 0.34, 0.95), O_DRUM, 'body', rot=(math.pi / 2, 0, 0), seg=24, tube=5)
         for k in range(6):
             a = k / 6 * math.pi * 2
-            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=8, rings=5)
+            g.sphere('drum', 0.09, (math.cos(a) * 0.55, 0.34, 0.95 + math.sin(a) * 0.55), O_DRUM, 'body', scale=(1, 0.6, 1), seg=6, rings=4)
     audit.run(b.parts + g.parts, ONI_SPEC, '赤鬼' + ('' if not form else f'（化身{form}）'))
     humans_jp.tri_report(b)
     humans_jp.tri_report(g)

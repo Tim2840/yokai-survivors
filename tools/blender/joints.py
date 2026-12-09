@@ -134,7 +134,8 @@ def audit_joints(ob, arm, spec, names):
         cap, up, wr, pa = (sel(j.get(k, []), b) for k in ('cap', 'upper', 'wrist', 'palm'))
         palm_main = sel(j.get('palm', [])[:1], b)
         tube = up + [i for i in wr if i not in set(up)]
-        body = tube + pa
+        cl = sel(j.get('cloth', []), b)  # 寬袖這種配件：量穿入，不算手臂外輪廓
+        body = tube + pa + cl
         row = {'關節': n}
         # ① 肩：高度、肩頭
         H = zhi - zlo
@@ -191,6 +192,7 @@ def audit_joints(ob, arm, spec, names):
             ang = math.degrees(math.acos(max(-1.0, min(1.0, -d.z / max(d.length, 1e-9)))))
             row['下垂角'] = round(ang, 1)
             lo, hi = RULES['hang_deg']
+            hi = j.get('hang_max', hi)  # docs/29 4e 第 2 項：寬袖（提燈小僧）可以到 45°
             if not lo <= ang <= hi:
                 problems.append(f'{n}：靜止時手臂和正下方夾 {ang:.0f}°（要 {lo:.0f}°～{hi:.0f}°：' + ('貼著身體' if ang < lo else '往外橫伸／舉起來') + '）')
             ax = d.normalized()
@@ -203,7 +205,8 @@ def audit_joints(ob, arm, spec, names):
             # 也不量插進手掌裡的末端（圓頂藏在手掌裡）；「手掌包住手腕」照樣用整條手臂的末端量
             p_start = min((rest[i] - head).dot(ax) for i in palm_main)
             t_end = max(((rest[i] - head).dot(ax) for i in tube), default=0.0)
-            tube_v = [i for i in tube if _signed(tb, rest[i]) > 0 and not in_cap(i) and (rest[i] - head).dot(ax) <= p_start + 0.005]
+            # 從肩的轉軸開始量（轉軸以上是肩膀的圓頂、喇叭口，本來就是圓的，半徑變化快但連續；那一段歸肩頭與接縫檢查管）
+            tube_v = [i for i in tube if _signed(tb, rest[i]) > 0 and not in_cap(i) and 0.0 <= (rest[i] - head).dot(ax) <= p_start + 0.005]
             if not tube_v:
                 problems.append(f'{n}：找不到手臂（上臂／手腕）零件')
             else:

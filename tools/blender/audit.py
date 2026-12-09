@@ -163,8 +163,11 @@ def audit_character(parts, spec, label='character'):
                     hit = head_t.find_nearest(p)
                     if hit[0] is not None and (p - hit[0]).dot(hit[1]) > 0:
                         proud = max(proud, (p - hit[0]).length)
-            if proud > RULES['feature_proud']:
-                problems.append(f'{name} 凸出臉太多：{proud:.3f} 公尺（上限 {RULES["feature_proud"]}）')
+            # spec['mouth_proud']：嘴是立體零件、設計上就要凸出來的角色（河童的鳥喙：使用者 2026-12-08 要求「看得出變長」→ 上限 0.075，docs/29 第 2 節）
+            lim = spec.get('mouth_proud', RULES['feature_proud']) if name == '嘴' else RULES['feature_proud']
+            m[f'{name}凸出'] = round(proud, 3)
+            if proud > lim:
+                problems.append(f'{name} 凸出臉太多：{proud:.3f} 公尺（上限 {lim}）')
 
     # ── C、D：五官位置 ──
     if len(eyes) == 2:
