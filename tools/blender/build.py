@@ -332,6 +332,19 @@ def transfer_normals(ob, src, weight):
     ob.vertex_groups.remove(ob.vertex_groups['nrmw'])  # 套用後舊的參照失效，用名字找
 
 
+def wrist_normals(b, key, body, reach=2.0):
+    """第七版：手是另外的零件，手掌靠手腕那一圈（離手腕 reach × 手掌半徑內，漸變）抄一體網格手臂的法線——
+    不然卡通光照的明暗階剛好落在手腕：手掌頂部朝上比較亮、手臂朝外比較暗（接縫檢查量到 20）"""
+    A = ARMS[key]
+    for o in [p for p in b.parts if p.name.split('.')[0] == 'palm']:
+        sx = 1 if o.matrix_world.translation.x > 0 else -1
+        sh, dr = arm_dir(sx, key)
+        ps, R = A['palm_start'], reach * A['palm']
+        mw = o.matrix_world.copy()
+        # 沿手臂方向：手掌開始處以內全抄、往外 R 漸變回自己的法線（手腕一圈都在範圍內；用「離手腕中心多遠」會漏掉外圈）
+        transfer_normals(o, body, lambda co: 1.0 - smooth((((mw @ co) - sh).dot(dr) - ps) / R))
+
+
 def build_arm(b, sx, bone, key, cover, skin, uv=None, grip=None):
     """肩頭（cover 色）＋手臂管子（袖子 cover 色／光著手臂 skin 色）＋（袖口）＋手腕＋手掌＋小拇指；回傳 (轉軸, 方向, 手掌中心)"""
     A = ARMS[key]
@@ -417,7 +430,8 @@ def arm_ao_fade(ob, names, arm_parts, reach=0.06):
     from mathutils.kdtree import KDTree
     part = [d.value for d in ob.data.attributes['jpart'].data]
     mw = ob.matrix_world
-    arm = [i for i, k in enumerate(part) if names[k] in arm_parts]
+    # 第七版：一體網格（含手臂那段）不吃 AO，手掌是另外的零件也不吃——不然手腕兩側一暗一亮（接縫檢查量到 23）
+    arm = [i for i, k in enumerate(part) if names[k] in arm_parts or names[k] in FUSED_NAMES]
     if not arm:
         # 一體網格（第六版）：那一塊不吃 AO——24 次取樣的 AO 烘在減面後的網格上是一塊一塊的斑（卡通著色會放大），
         # 一體網格本來就沒有接縫要靠 AO 修飾
@@ -756,8 +770,9 @@ def build_kappa(form=0):
             build_arm(b, sx, bone, 'kappa', K_SKIN, K_SKIN)
     # D109 第六版：軀幹＋脖子＋肩頭＋手臂＋連指手套融成一個網格；肚子的白圈仍是貼在表面的一片（邊緣平滑）
     # 第七版：手不融合（另外的高解析平滑連指手套）；融合後手臂那段貼回原始平滑的旋轉體（snap），QuadriFlow 只留在肩膀過渡帶
-    fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=FUSE_TRIS['kappa'],
-              snap=fuse_snap('kappa'), **fuse_bands('kappa'))
+    fused = fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=FUSE_TRIS['kappa'],
+                      snap=fuse_snap('kappa'), **fuse_bands('kappa'))
+    wrist_normals(b, 'kappa', fused)
     # 腳：短腿＋黃色的蹼
     for sx, bone in ((-1, 'legL'), (1, 'legR')):
         rod(b, 'leg', (sx * 0.14, 0, 0.22), (sx * 0.14, -0.02, 0.08), 0.085, 0.075, K_SKIN, bone, seg=10)
@@ -896,8 +911,9 @@ def build_oni(form=0):
             tw, wr = ARMS['oni']['tube'][-1]
             b.torus('bangle', wr + 0.01, 0.02, tuple(sh + dr * (tw - 0.035)), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=10, tube=4)
     # D109 第六版：軀幹＋胸＋脖子＋肩頭＋手臂＋連指手套融成一個網格（體素 7 公釐 → 平滑 → 減面），肩膀的骨頭權重有 5 公分左右的漸變帶
-    fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=FUSE_TRIS['oni'],
-              snap=fuse_snap('oni'), **fuse_bands('oni'))
+    fused = fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=FUSE_TRIS['oni'],
+                      snap=fuse_snap('oni'), **fuse_bands('oni'))
+    wrist_normals(b, 'oni', fused)
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
     # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）；D109：握在下垂的右手裡，往上經過肩膀外側、靠到肩後
     c1 = ONI_CLUB_TOP
