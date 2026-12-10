@@ -425,13 +425,13 @@ def build_arm(b, sx, bone, key, cover, skin, uv=None, grip=None):
     return sh, dr, pc
 
 
-def arm_ao_fade(ob, names, arm_parts, reach=0.06):
+def arm_ao_fade(ob, names, arm_parts, reach=0.06, fused_too=False):
     """bake_ao 的 fade：手臂零件（arm_parts）不吃 AO；其他頂點離手臂零件 reach 公尺以內，AO 從 0 漸變回 1"""
     from mathutils.kdtree import KDTree
     part = [d.value for d in ob.data.attributes['jpart'].data]
     mw = ob.matrix_world
-    # 第七版：一體網格（含手臂那段）不吃 AO，手掌是另外的零件也不吃——不然手腕兩側一暗一亮（接縫檢查量到 23）
-    arm = [i for i, k in enumerate(part) if names[k] in arm_parts or names[k] in FUSED_NAMES]
+    # 第七版（fused_too，河童、赤鬼）：一體網格（含手臂那段）不吃 AO，手掌是另外的零件也不吃——不然手腕兩側一暗一亮（接縫檢查量到 23）
+    arm = [i for i, k in enumerate(part) if names[k] in arm_parts or (fused_too and names[k] in FUSED_NAMES)]
     if not arm:
         # 一體網格（第六版）：那一塊不吃 AO——24 次取樣的 AO 烘在減面後的網格上是一塊一塊的斑（卡通著色會放大），
         # 一體網格本來就沒有接縫要靠 AO 修飾
@@ -817,7 +817,7 @@ def build_kappa(form=0):
     names = joints.tag(b.parts)  # 關節稽核要分得出哪個頂點是哪個零件
     body = b.join('Kappa')
     glow = g.join('GlowWater')
-    bake.bake_ao(body, fade=arm_ao_fade(body, names, {'shoulder', 'arm', 'palm', 'thumb'}))  # 接縫的接觸陰影（殼緣、腰繩、盤子、腳的接合處）；手臂一帶不吃 AO（D109 第四版）
+    bake.bake_ao(body, fade=arm_ao_fade(body, names, {'shoulder', 'arm', 'palm', 'thumb'}, fused_too=True))  # 接縫的接觸陰影（殼緣、腰繩、盤子、腳的接合處）；手臂一帶不吃 AO（D109 第四版）
     arm = lib.make_armature('KappaRig', {
         'root': ((0, 0, 0), (0, 0, 0.12), None),
         'body': ((0, 0, 0.14), (0, 0, 0.6), 'root'),
@@ -971,7 +971,7 @@ def build_oni(form=0):
     bake.shade_face(b.parts, {'head', 'eye', 'blush', 'mouth'}, HC_Z, HR)  # 臉的暖色陰影（docs/37 7.9）
     names = joints.tag(b.parts)  # 關節稽核要分得出哪個頂點是哪個零件
     body = b.join('AkaOni')
-    bake.bake_ao(body, fade=arm_ao_fade(body, names, {'shoulder', 'arm', 'palm', 'thumb'}))  # 接縫的接觸陰影（腰帶、腰布、手環、角根、頭髮邊）；手臂一帶不吃 AO（D109 第四版：兩側暗度不同會看到接縫）
+    bake.bake_ao(body, fade=arm_ao_fade(body, names, {'shoulder', 'arm', 'palm', 'thumb'}, fused_too=True))  # 接縫的接觸陰影（腰帶、腰布、手環、角根、頭髮邊）；手臂一帶不吃 AO（D109 第四版：兩側暗度不同會看到接縫）
     objs = [body]
     glowobj = None
     if g.parts:
