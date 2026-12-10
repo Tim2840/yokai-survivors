@@ -91,7 +91,7 @@ def _quad(dup, tris, voxel):
     return False
 
 
-def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, nrm_src=0.05, quad=True, quad_voxel=0.01, snap=()):
+def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, nrm_src=0.05, quad=True, quad_voxel=0.01, snap=(), sdf=None):
     """b：Builder；names：要融成一塊的零件名（base name）；回傳新物件（已放回 b.parts，原零件刪掉）。
     uv(co) → (u, v)：新網格的貼圖座標（None ＝ 用 b.atlas_white）。
     bands：[(骨頭A, 骨頭B, 中心 Vector, 半徑)]：中心半徑內的頂點，A／B 兩根骨頭的權重沿網格擴散 band_iters 次（漸變帶）。
@@ -135,11 +135,26 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
     dup.name = name
     for g in list(dup.vertex_groups):
         dup.vertex_groups.remove(g)
-    m = dup.modifiers.new('rm', 'REMESH')
-    m.mode = 'VOXEL'
-    m.voxel_size = voxel
-    m.adaptivity = 0.0
-    _apply(dup, m)
+    if sdf is not None:
+        # 第九版：形狀是 SDF 平滑聯集（sdf.py）——surface nets 抽等值面、頂點投影回零面；不做體素重建、平滑、QuadriFlow
+        import sdf as _sdf
+        sf, lo, hi_, h = sdf
+        V, Q = _sdf.surface_nets(sf, lo, hi_, h)
+        V = _sdf.project(sf, V)
+        me2 = bpy.data.meshes.new(name)
+        me2.from_pydata([tuple(v) for v in V], [], [tuple(int(i) for i in q) for q in Q])
+        me2.validate()
+        old = dup.data
+        dup.data = me2
+        bpy.data.meshes.remove(old)
+        smooth = None
+        quad = False
+    else:
+        m = dup.modifiers.new('rm', 'REMESH')
+        m.mode = 'VOXEL'
+        m.voxel_size = voxel
+        m.adaptivity = 0.0
+        _apply(dup, m)
     if smooth:
         m = dup.modifiers.new('sm', 'LAPLACIANSMOOTH')
         m.lambda_factor = smooth[0]
@@ -179,6 +194,14 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
         m.use_volume_preserve = True
         m.use_normalized = True
         _apply(dup, m)
+    if sdf is not None:
+        # 減面、鬆弛之後再投影回零面（形狀精確，三角形攤開）
+        import sdf as _sdf
+        P = np.array([tuple(v.co) for v in dup.data.vertices])
+        P = _sdf.project(sdf[0], P)
+        for v, p in zip(dup.data.vertices, P):
+            v.co = tuple(p)
+        snap = ()
     if snap:
         # 第七版（主 session：手臂表面一塊塊、像充氣氣球）：手臂那段（沿轉軸 t0 以外，t0 → t1 漸變）貼回原始平滑的旋轉體——
         # 重拓撲只留在肩膀過渡帶；只動「最近的來源是手臂」的頂點（軀幹靠近手臂的地方不會被吸過去）
@@ -322,7 +345,13 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
     for p in me.polygons:
         p.use_smooth = True
     # 法線：照角度加權（面積加權在減面後大小不一的三角形上反而看得到一塊一塊）
-    if nrm_blur:
+    if sdf is not None:
+        # 第九版：法線直接用 SDF 的梯度（解析法線）——卡通光照下不會有多邊形折線
+        import sdf as _sdf
+        me = dup.data
+        V = np.array([tuple(v.co) for v in me.vertices])
+        me.normals_split_custom_set_from_vertices([tuple(n) for n in _sdf.normals(sdf[0], V)])
+    elif nrm_blur:
         # 法線：每個頂點取空間裡附近頂點法線的高斯平均（σ ＝ nrm_blur 公尺；方向差超過 90° 的不算，手掌和肚子不會互相影響）。
         # 遊戲的卡通光照只有 3 階：大片表面落在明暗交界附近時，幾度的法線波動（體素重建的細紋）就會切出不規則的斑
         me = dup.data

@@ -404,7 +404,7 @@ import os as _os
 _DBG = bool(_os.environ.get('JDEBUG'))
 FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0), 'pivot_skip': 0.12, 'cloth_gap': 0.005, 'cloth_below': 0.08,
                'hand_dev': 0.001, 'front_deg': (15.0, 25.0), 'front_grow': 0.03, 'front_from': 0.04, 'front_slice': 0.012,
-               'shelf_len': 0.015, 'shelf_deg': 10.0, 'bump_deg': 10.0, 'outline_col': 0.005, 'outline_pad': 0.0}
+               'shelf_len': 0.015, 'shelf_deg': 10.0, 'bump_deg': 10.0, 'outline_col': 0.005, 'outline_pad': 0.0, 'outline_base': 3, 'flat_region': 0.22, 'flat_below': 0.12, 'flat_cell': 0.03, 'flat_min_faces': 3, 'flat_deg': 1.5, 'front_cell': 0.004}
 
 
 def _normal(a, b, c):
@@ -510,6 +510,12 @@ def audit_fused(ob, arm, spec, names):
         if not lo <= ang <= hi:
             problems.append(f'{n}：靜止時手臂和正下方夾 {ang:.0f}°（要 {lo:.0f}°～{hi:.0f}°）')
         ax = d.normalized()
+        # 形狀量測（截面、手腕、正面寬度）沿手臂幾何的軸線：第九版的手臂根部在軀幹斜面上（m_from），不在骨頭的轉軸上
+        mp, axm, hax = piv, ax, ax
+        if j.get('m_from'):
+            mp = Vector(j['m_from'])
+            axm = Vector(j['m_dir']).normalized()
+            hax = Vector(j['hand_dir']).normalized()
         # ③ 截面連續：手臂骨頭為主的頂點（一體網格的手臂、或另外的手）
         side = 1 if piv.x > 0 else -1
         if spec.get('arm_from_hands'):  # 提燈小僧：袖子和衣身融在一起（配件），手臂截面只量從袖口伸出來的手
@@ -519,16 +525,20 @@ def audit_fused(ob, arm, spec, names):
             av = [i for i in range(len(rest)) if rest[i].x * side > 0 and ((in_fused[i] and fsrc[i] in arm_src) or pname[i] in hands)]
 
         def tpos(i):
-            return (rest[i] - piv).dot(ax)
+            return (rest[i] - mp).dot(axm)
 
         def perp(i):
-            v = rest[i] - piv
-            return (v - ax * v.dot(ax)).length
-        ps = j['palm_start']
+            v = rest[i] - mp
+            return (v - axm * v.dot(axm)).length
+        ps = j.get('m_ps', j['palm_start'])
         t0, t1 = j.get('profile_from', 0.02), ps + 0.03
+        if j.get('m_from'):
+            t0, t1 = ps * j.get('m_free', 0.45), ps  # 第九版：只量手臂離開身體之後那段（根部和軀幹平滑融在一起）、到手腕為止
         nb = max(2, int((t1 - t0) / FUSED_RULES['slice']))
         bins = [[] for _ in range(nb)]
         for i in av:
+            if j.get('m_from') and pname[i] in hands:
+                continue  # 第九版：手是另外接在手腕的，不算手臂截面
             t = tpos(i)
             if t0 <= t < t1:
                 bins[min(nb - 1, int((t - t0) / (t1 - t0) * nb))].append(perp(i))
@@ -537,8 +547,11 @@ def audit_fused(ob, arm, spec, names):
         steps = [abs(q - p) / max(p, q) for p, q in zip(prof, prof[1:])]
         if steps and max(steps) > FUSED_RULES['step']:
             problems.append(f'{n}：腋下到手掌的截面有凹折／突變：相鄰兩刀差 {max(steps):.0%}（上限 {FUSED_RULES["step"]:.0%}；{row["截面半徑（公分）"]} 公分）')
-        wr = [perp(i) for i in av if ps - 0.01 <= tpos(i) <= ps]
-        pr = [perp(i) for i in av if tpos(i) > ps and thumb[i] < 0.05]  # 大拇指隆起不算手掌最粗處
+        wr = [perp(i) for i in av if ps - 0.01 <= tpos(i) <= ps and not (j.get('m_from') and pname[i] in hands)]
+        if j.get('m_from'):  # 手掌半徑沿手掌自己的方向量（骨頭方向，過手掌中心）
+            pr = [((rest[i] - pc) - hax * (rest[i] - pc).dot(hax)).length for i in av if pname[i] in hands and thumb[i] < 0.05]
+        else:
+            pr = [perp(i) for i in av if tpos(i) > ps and thumb[i] < 0.05]  # 大拇指隆起不算手掌最粗處
         if wr and pr:
             ratio = max(wr) / max(pr)
             row['手腕／手掌'] = f'{max(wr):.3f}／{max(pr):.3f}（{ratio:.0%}）'
@@ -578,13 +591,15 @@ def audit_fused(ob, arm, spec, names):
                     A_, B_, C_ = (rest[v] for v in tri)
                     for u, w in bary:
                         SP.append(A_ + (B_ - A_) * u + (C_ - A_) * w)
-            a2 = Vector((ax.x, ax.z)).normalized()
-            p2 = Vector((piv.x, piv.z))
+            a2 = Vector((axm.x, axm.z)).normalized()
+            p2 = Vector((mp.x, mp.z))
             cs, ws = [], []
             t, st = FUSED_RULES['front_from'], FUSED_RULES['front_slice']
+            if j.get('m_from'):
+                t = ps * j.get('m_free', 0.45)
             n2 = Vector((a2.y, -a2.x))
             while t + st <= ps:  # 到手掌開始處為止（再過去是包在手裡、看不到的手臂末端）
-                sl = [pt for pt in SP if t <= (pt - piv).dot(ax) < t + st]
+                sl = [pt for pt in SP if t <= (pt - mp).dot(axm) < t + st]
                 if len(sl) >= 3:
                     q = [Vector((pt.x, pt.z)) - p2 for pt in sl]
                     pr_ = [qq.dot(n2) for qq in q]
@@ -596,6 +611,10 @@ def audit_fused(ob, arm, spec, names):
                 t += st
             # 中心線：肩的轉軸 → 手掌中心（手的頂點重心），都投影到正面——上臂內側和軀幹融在一起，切片的中點會偏
             hc = [rest[i] for i in range(len(rest)) if rest[i].x * side > 0 and (pname[i] in hands or fsrc[i] in hand_src) and tpos(i) > ps]
+            if j.get('m_from'):
+                # 第九版：手臂是解析的錐形膠囊，根部和軀幹平滑融在一起；「不准變粗再變細」用沿手臂軸線量的截面半徑（離開身體之後到手腕）
+                ws = list(prof)
+                cs = [Vector((0, 0))] * 3
             if len(cs) >= 3 and hc:
                 hcen = sum(hc, Vector()) / len(hc)
                 d2 = Vector((hcen.x - piv.x, hcen.z - piv.z))
@@ -618,7 +637,7 @@ def audit_fused(ob, arm, spec, names):
     #    規則一（不准平台）：連續 > shelf_len 的一段，往下的角度都 < shelf_deg；規則二（不准凸包）：角度先變陡、再變平（少 bump_deg 以上）、再變陡
     if spec.get('shoulder_check'):
         import numpy as _np
-        bary = [(u / 4, w / 4) for u in range(5) for w in range(5 - u)]
+        bary = [(u / 8, w / 8) for u in range(9) for w in range(9 - u)]
         fset = [t for t in tris if all(in_fused[v] for v in t)]
         pts = []
         for tri in fset:
@@ -645,7 +664,9 @@ def audit_fused(ob, arm, spec, names):
                     zs.append(P[m, 1].max())
             xs, zs = _np.array(xs), _np.array(zs)
             # 角度：往下為正（度），每欄
-            ang = _np.degrees(_np.arctan2(-(zs[1:] - zs[:-1]), xs[1:] - xs[:-1]))
+            # 角度用 outline_base 欄（1.5 公分）的間距算：一欄 0.5 公分取最高點會有取樣的鋸齒
+            bs = FUSED_RULES['outline_base']
+            ang = _np.degrees(_np.arctan2(-(zs[bs:] - zs[:-bs]), xs[bs:] - xs[:-bs]))
             if _DBG:
                 print('DBG outline', n, ' '.join(f'{x * 100:.1f}:{z * 100:.1f}' for x, z in zip(xs[::2], zs[::2])), 'piv', round(piv.x, 3), round(piv.z, 3), 'psw', round(psw.x, 3), round(psw.z, 3))
             row = next(r for r in rows if r['關節'] == n)
@@ -667,6 +688,37 @@ def audit_fused(ob, arm, spec, names):
             row['肩線凸包（度）'] = round(float(bump), 1)
             if bump > FUSED_RULES['bump_deg']:
                 problems.append(f"{n}：正面肩線先變陡、再變平、再變陡（落差 {bump:.0f}°，上限 {FUSED_RULES['bump_deg']:.0f}°）——鼓出一個包")
+    # ⑫ 不准有平面（D109 第九版，主 session：第八版凸包的肩膀是大片平面）：軀幹＋肩＋上臂（轉軸 flat_region 公尺內、
+    #    轉軸往下 flat_below 以上）的三角形照中心分進 3×3×3 公分的格子，每格的面法線和平均法線的最大夾角＜ flat_deg 就是平面
+    if spec.get('flat_check'):
+        import numpy as _np
+        fr = [t for t in tris if all(in_fused[v] for v in t)]
+        cells = {}
+        for j in spec['arms']:
+            piv = arm.matrix_world @ arm.data.bones[j['bone']].head_local
+            for tri in fr:
+                A_, B_, C_ = (rest[v] for v in tri)
+                c = (A_ + B_ + C_) / 3
+                if (c - piv).length > FUSED_RULES['flat_region'] or c.z < piv.z - FUSED_RULES['flat_below']:
+                    continue
+                nrm, area = _normal(A_, B_, C_)
+                if area < 1e-10:
+                    continue
+                key = tuple(int(math.floor(x / FUSED_RULES['flat_cell'])) for x in c)
+                cells.setdefault(key, []).append(nrm)
+        spreads = []
+        for k, ns in cells.items():
+            if len(ns) < FUSED_RULES['flat_min_faces']:
+                continue
+            m = sum(ns, Vector()).normalized()
+            spreads.append((max(math.degrees(math.acos(max(-1.0, min(1.0, n.dot(m))))) for n in ns), k))
+        spreads.sort()
+        flat = [x for x in spreads if x[0] < FUSED_RULES['flat_deg']]
+        for row in rows:
+            row['最平的格子（度）'] = '、'.join(f'{x[0]:.1f}' for x in spreads[:3])
+            row['平面格子'] = len(flat)
+        if flat:
+            problems.append(f"軀幹＋肩＋上臂有 {len(flat)} 個 3 公分的格子是平面（法線最大夾角 < {FUSED_RULES['flat_deg']:.1f}°；最平 {flat[0][0]:.2f}°）")
     # 配件布（提燈小僧的袖子、袖袋、袖口：獨立零件，肩膀以下不和衣身融合）：
     # ⑦ 靜止時腋下以下（轉軸往下 cloth_below 以外）的布離衣身 ≥ cloth_gap（袖子下緣和衣身之間有一條陰影縫）；
     # ⑧ 擺手、動畫時，靜止露在外面的布穿進衣身 ≤ RULES['penetration']
