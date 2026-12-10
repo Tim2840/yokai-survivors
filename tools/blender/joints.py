@@ -402,7 +402,7 @@ def run(ob, arm, spec, names, label, strict=True, pending=None):
 # 「舊版要紅」：零件版的手臂插在軀幹裡，靜止時就有大量互穿的三角形（第 ④ 項）。
 import os as _os
 _DBG = bool(_os.environ.get('JDEBUG'))
-FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0), 'pivot_skip': 0.12}
+FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0), 'pivot_skip': 0.12, 'cloth_gap': 0.005, 'cloth_below': 0.08}
 
 
 def _normal(a, b, c):
@@ -539,6 +539,30 @@ def audit_fused(ob, arm, spec, names):
         reg = [ti for ti, t in enumerate(tris) if all(in_fused[v] for v in t) and any((rest[v] - piv).length < FUSED_RULES['region'] for v in t)]
         regions[n] = (b, piv, reg)
         rows.append(row)
+    # 配件布（提燈小僧的袖子、袖袋、袖口：獨立零件，肩膀以下不和衣身融合）：
+    # ⑦ 靜止時腋下以下（轉軸往下 cloth_below 以外）的布離衣身 ≥ cloth_gap（袖子下緣和衣身之間有一條陰影縫）；
+    # ⑧ 擺手、動畫時，靜止露在外面的布穿進衣身 ≤ RULES['penetration']
+    cloth = set(spec.get('cloth_parts', []))
+    cloth_v = [i for i in range(len(rest)) if pname[i] in cloth]
+    body_ft = [t for t in tris if all(in_fused[v] for v in t)]
+    cloth_out = []
+    if cloth_v:
+        bb = BVHTree.FromPolygons(rest, body_ft, all_triangles=True)
+        cloth_out = [i for i in cloth_v if _signed([bb], rest[i]) > 0]
+        for j in spec['arms']:
+            piv = arm.matrix_world @ arm.data.bones[j['bone']].head_local
+            side = 1 if piv.x > 0 else -1
+            low = [i for i in cloth_v if rest[i].x * side > 0 and rest[i].z < piv.z - FUSED_RULES['cloth_below']]
+            g = min((bb.find_nearest(rest[i])[3] if _signed([bb], rest[i]) > 0 else -1.0 for i in low), default=1.0)
+            if _DBG:
+                ins = [(round(_signed([bb], rest[i]) * 100, 1), pname[i], tuple(round(x, 2) for x in rest[i] - piv)) for i in low if _signed([bb], rest[i]) <= FUSED_RULES['cloth_gap']]
+                print('DBG cloth', j['name'], len(ins), sorted(ins)[:4], sorted(ins)[-2:])
+            for row in rows:
+                if row['關節'] == j['name']:
+                    row['袖子離衣身（公分）'] = round(g * 100, 1)
+            if g < FUSED_RULES['cloth_gap']:
+                problems.append(f"{j['name']}：腋下以下的袖子貼著衣身（離 {g * 100:.1f} 公分，要 ≥ {FUSED_RULES['cloth_gap'] * 100:.1f}）——袖子下緣和衣身之間要有一條陰影縫")
+    cloth_pen = [0.0, '']
     # ④⑤ 靜止、擺手 ±45°、每個動畫 8 個姿勢
     rest_n = [_normal(rest[a], rest[b], rest[c]) for a, b, c in tris]
     worst = {n: {'自交': 0, '翻面': 0, '面積比': [9.0, 0.0], '位置': ''} for n in regions}
@@ -570,6 +594,11 @@ def audit_fused(ob, arm, spec, names):
         P = [mw @ v.co for v in em.vertices]
         ev.to_mesh_clear()
         where = label + (f'@{f:.0f}' if tr else '')
+        if cloth_out and (tr or swing):
+            pb = BVHTree.FromPolygons(P, body_ft, all_triangles=True)
+            d = max((-_signed([pb], P[i]) for i in cloth_out), default=0.0)
+            if d > cloth_pen[0]:
+                cloth_pen[0], cloth_pen[1] = d, where
         for n, (b, piv, reg) in regions.items():
             w = worst[n]
             _DBG_HITS.clear()
@@ -598,6 +627,11 @@ def audit_fused(ob, arm, spec, names):
     for pb in arm.pose.bones:
         pb.location, pb.rotation_euler = (0, 0, 0), (0, 0, 0)
     sc.frame_set(1)
+    if cloth_out:
+        for row in rows:
+            row['袖子穿入（公分）'] = f'{cloth_pen[0] * 100:.1f}（{cloth_pen[1]}）'
+        if cloth_pen[0] > RULES['penetration']:
+            problems.append(f"袖子穿進衣身 {cloth_pen[0] * 100:.1f} 公分（{cloth_pen[1]}；上限 {RULES['penetration'] * 100:.0f}）")
     lo, hi = FUSED_RULES['area_ratio']
     for row in rows:
         n = row['關節']
