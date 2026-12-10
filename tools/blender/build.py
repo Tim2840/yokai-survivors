@@ -246,7 +246,7 @@ def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_ha
         arms.append({'name': n, 'bone': bone, 'palm_center': tuple(sh + dr * palm_at(key)), 'palm_start': A['palm_start'], 'hang_max': hang_max})
     return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arm_src': list(arm_src), 'seam_cloth': list(seam_cloth), 'cloth_parts': list(cloth_parts), 'arms': arms,
             'head_bottom': HC_Z - HR * HS[2], 'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}  # fuse.fuse() 產生的一體網格的零件名
-FUSE_TRIS = {'oni': 4200, 'kappa': 2700, 'chochin': 1400}  # 一體網格減面後的三角形預算（D109 第六版）
+FUSE_TRIS = {'oni': 4200, 'kappa': 2700, 'chochin': 1250}  # 一體網格減面後的三角形預算（D109 第六版）
 # 肩膀骨頭權重的漸變帶（D109 第六版）：r ＝ 轉軸周圍多大範圍、iters ＝ 沿網格擴散幾次、off ＝ 中心從轉軸往外（x）／往上（z）挪多少
 FUSE_BAND = {'oni': {'r': 0.28, 'iters': 400, 'off': (0, 0), 'top': 0.11, 'blur': 0.025},
              'kappa': {'r': 0.24, 'iters': 400, 'off': (0, 0), 'top': 0.1, 'blur': 0.022},
@@ -440,7 +440,7 @@ def build_chochin(form=0):
     b.uv(cyl('hair'))
     hair_ob = hair_shell(b, 'hair', color=HAIR_TEX, seg=(38, 24))  # 56×36 → 44×28（36×24 時瀏海邊緣看得到階梯，臉部特寫抓到的）
     for sx in (-1, 1):
-        b.sphere('ear', 0.075, (sx * 0.385, 0.02, 0.88), SKIN, 'head', scale=(0.55, 0.8, 1), seg=8, rings=5)
+        b.sphere('ear', 0.075, (sx * 0.385, 0.02, 0.88), SKIN, 'head', scale=(0.55, 0.8, 1), seg=12, rings=8)  # D109 第六版第二輪：8×5 → 12×8（側面看得到稜角）
     # 第五版（docs/37 第一批）：臉是「畫出來的」——眼睛（虹彩漸層、瞳孔、兩個高光、上眼皮與睫毛）、嘴、腮紅都是貼圖，貼在貼著臉的薄片上。
     # 位置仍用 head_y 算在表面上；稽核量的是貼片的範圍（= 畫的範圍）。
     for sx in (-1, 1):
