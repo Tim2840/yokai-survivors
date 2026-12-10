@@ -403,7 +403,7 @@ def run(ob, arm, spec, names, label, strict=True, pending=None):
 import os as _os
 _DBG = bool(_os.environ.get('JDEBUG'))
 FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0), 'pivot_skip': 0.12, 'cloth_gap': 0.005, 'cloth_below': 0.08,
-               'hand_dev': 0.003, 'front_deg': (15.0, 25.0), 'front_grow': 0.03, 'front_from': 0.04, 'front_slice': 0.012}
+               'hand_dev': 0.001, 'front_deg': (15.0, 25.0), 'front_grow': 0.03, 'front_from': 0.04, 'front_slice': 0.012}
 
 
 def _normal(a, b, c):
@@ -564,7 +564,7 @@ def audit_fused(ob, arm, spec, names):
             sd = _ellipsoid_dev(rest, hv)
             row['手掌橢球偏差（公釐）'] = round(sd * 1000, 1)
             if sd > FUSED_RULES['hand_dev']:
-                problems.append(f'{n}：手掌表面不平滑——擬合橢球的徑向偏差標準差 {sd * 1000:.1f} 公釐（上限 {FUSED_RULES["hand_dev"] * 1000:.0f}）')
+                problems.append(f'{n}：手掌表面不平滑——擬合橢球的徑向偏差標準差 {sd * 1000:.1f} 公釐（上限 {FUSED_RULES["hand_dev"] * 1000:.1f}）')
         # ⑩ 正面外輪廓（第七版，主 session：「像企鵝鰭」「像充氣的長氣球」）：手臂（不含手）投影到正面（x、z），
         #    沿手臂每 1.5 公分一刀：中心線和正下方夾 front_deg；寬度不能變粗再變細（相鄰兩刀變粗 > front_grow 就算）
         if spec.get('front_check'):

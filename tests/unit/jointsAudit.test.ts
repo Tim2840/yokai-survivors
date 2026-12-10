@@ -24,6 +24,21 @@ describe('關節稽核', () => {
     }
     expect(build.match(/names = joints\.tag\(b\.parts\)/g)?.length).toBe(3);
   });
+  it('第七版：河童、赤鬼的手不融合、開手掌平滑與正面外輪廓檢查；門檻只准變嚴', () => {
+    for (const key of ['kappa', 'oni']) {
+      const call = build.match(new RegExp(`fuse\\.fuse\\(b, \\{([^}]*)\\}, 'body'[^\\n]*FUSE_TRIS\\['${key}'\\]`))?.[1] ?? '';
+      expect(call, key).not.toContain("'palm'");
+      expect(build).toMatch(new RegExp(`fused_spec\\('${key}'[^\\n]*hand_smooth=True, front_check=True`));
+    }
+    const rules = joints.match(/FUSED_RULES = \{([^}]*)\}/)?.[1] ?? '';
+    expect(Number(rules.match(/'hand_dev': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.001);
+    const fd = rules.match(/'front_deg': \(([0-9.]+), ([0-9.]+)\)/);
+    expect(Number(fd?.[1])).toBeGreaterThanOrEqual(15);
+    expect(Number(fd?.[2])).toBeLessThanOrEqual(25);
+    expect(Number(rules.match(/'front_grow': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.03);
+    expect(selftest).toContain("fused_body('v6')");
+    expect(selftest).toContain('手掌表面不平滑');
+  });
   it('預覽開關（JPREVIEW）只在建模時用，model:build 不帶', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
     expect(pkg.scripts['model:build']).not.toMatch(/JPREVIEW/);
@@ -37,8 +52,8 @@ describe('關節稽核', () => {
     expect(Number(area?.[2])).toBeLessThanOrEqual(3);
   });
   it('自我測試：零件拼接（第五版做法）要被一體網格版稽核抓到、融合後要通過；model:build 先跑自我測試', () => {
-    expect(selftest).toContain('joints.audit_fused(*fused_body(True))');
-    expect(selftest).toContain('joints.audit_fused(*fused_body(False))');
+    expect(selftest).toContain("joints.audit_fused(*fused_body('v7'))");
+    expect(selftest).toContain("joints.audit_fused(*fused_body('parts'))");
     expect(selftest).toContain('靜止時肩膀一帶就有');
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
     expect(pkg.scripts['model:build']).toMatch(/^python3 tools\/blender\/audit_selftest\.py/);
