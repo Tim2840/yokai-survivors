@@ -230,18 +230,18 @@ ARMS = {
     # 末端也是圓頂（tip，藏在手掌裡）；肩頭、手臂根部抄軀幹的法線、手掌靠手腕那段抄手臂的法線（nrm），交界的明暗連續；段數加到看不出稜角
     # D109 第五版（使用者授權：手臂太細、像一根管子掛在身側）：玩偶的肥短手臂——上臂根部半徑約軀幹半徑的 36%（0.135 ÷ 0.37）、
     # 整條縮短約 16%（轉軸 → 手掌中心 0.234 → 0.196）、肩點降到脖子以下（0.45）、往外再拉寬；手掌跟著放大（手腕／手掌 ≈ 0.82）
-    'oni': {'sh': (0.395, -0.01, 0.45), 'hang': 22, 'fwd': 0.2, 'cap': (0.055, 0.11, 0.12), 'cap_in': 0.06,
+    'oni': {'sh': (0.44, -0.01, 0.42), 'hang': 24.5, 'fwd': 0.2, 'cap': (0.055, 0.11, 0.12), 'cap_in': 0.06,
             'root': [(-0.09, 0.006), (-0.086, 0.045), (-0.078, 0.075), (-0.066, 0.1), (-0.052, 0.118), (-0.036, 0.132), (-0.018, 0.141), (-0.004, 0.145)],
             'tube': [(0.015, 0.136), (0.035, 0.124), (0.05, 0.111), (0.064, 0.098), (0.077, 0.086), (0.09, 0.075), (0.13, 0.064)],
-            'tip': [(0.15, 0.06), (0.165, 0.04), (0.175, 0.006)], 'palm_start': 0.09,
-            'palm': 0.098, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (24, 16), 'mitten': (1.0, 0.92, 1.18),
+            'tip': [(0.15, 0.06), (0.165, 0.04), (0.175, 0.006)], 'palm_start': 0.14,
+            'palm': 0.092, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (24, 16), 'mitten': (1.0, 0.92, 1.18),
             'thumb': {'in': 0.6, 'up': 0.15, 'amp': 0.16, 'sigma': 0.5}, 'grip_c': 0.085,
-            'sdf': {'phi': 65, 'inset': 1.0, 'r1': 0.11, 'r2': 0.072}},
+            'sdf': {'phi': 55, 'inset': 1.0, 'r1': 0.11, 'r2': 0.072, 'elbow': True, 'rE': 0.07, 'k_elbow': 0.015, 'free': 0.0}},
 }
 FUSED_NAMES = {'body', 'robebody'}
 
 
-def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_hands=False, arm_src=('arm', 'palm'), seam_cloth=(), cloth_parts=(), hand_smooth=False, front_check=False, shoulder_check=False, neck_x=0.0, flat_check=False):
+def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_hands=False, arm_src=('arm', 'palm'), seam_cloth=(), cloth_parts=(), hand_smooth=False, front_check=False, shoulder_check=False, neck_x=0.0, flat_check=False, gap_check=False, gap_parts=(), cloth_part=None):
     """一體網格版關節稽核的規格（joints.run_fused）"""
     arms = []
     for n, bone, sx in (('左肩', 'armL', -1), ('右肩', 'armR', 1)):
@@ -250,13 +250,16 @@ def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_ha
         arm_ = {'name': n, 'bone': bone, 'palm_center': tuple(sh + dr * palm_at(key)), 'palm_start': A['palm_start'], 'hang_max': hang_max}
         if A.get('sdf'):  # 第九版：形狀量測沿手臂幾何的軸線（根部 a0 → 手掌中心），手掌從手腕 w0 開始
             a0, w0, _, _ = sdf_arm(sx, key)
+            el = sdf_elbow(sx, key)
+            if el:  # 第十版：形狀量測沿前臂（轉軸 → 手腕）
+                a0 = el[0]
             arm_['m_from'] = tuple(a0)
             arm_['m_dir'] = tuple((w0 - a0).normalized())
             arm_['m_ps'] = (w0 - a0).length
             arm_['hand_dir'] = tuple(dr)
             arm_['m_free'] = A['sdf'].get('free', 0.45)
         arms.append(arm_)
-    return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arm_src': list(arm_src), 'seam_cloth': list(seam_cloth), 'cloth_parts': list(cloth_parts), 'hand_smooth': hand_smooth, 'front_check': front_check, 'shoulder_check': shoulder_check, 'neck_x': neck_x, 'flat_check': flat_check, 'arms': arms,
+    return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arm_src': list(arm_src), 'seam_cloth': list(seam_cloth), 'cloth_parts': list(cloth_parts), 'hand_smooth': hand_smooth, 'front_check': front_check, 'shoulder_check': shoulder_check, 'neck_x': neck_x, 'flat_check': flat_check, 'gap_check': gap_check, 'gap_parts': list(gap_parts), 'cloth_part': cloth_part, 'arms': arms,
             'head_bottom': HC_Z - HR * HS[2], 'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}  # fuse.fuse() 產生的一體網格的零件名
 FUSE_TRIS = {'oni': 2950, 'kappa': 2500, 'chochin': 1250}  # 一體網格減面後的三角形預算（D109 第六版）
 # 肩膀骨頭權重的漸變帶（D109 第六版）：r ＝ 轉軸周圍多大範圍、iters ＝ 沿網格擴散幾次、off ＝ 中心從轉軸往外（x）／往上（z）挪多少
@@ -270,6 +273,7 @@ FUSE_SMOOTH = {'oni': {'smooth': (0.5, 12), 'relax': (0.3, 4)}, 'kappa': {'smoot
 
 K_CUC_SHIFT = 0.03     # 胡瓜中心從拳頭中心沿胡瓜往上挪（上面露多一點）
 K_CUC_HOLE = 0.0395    # 拳頭兩端開口的半徑：比胡瓜在那裡的粗細（約 4.1 公分）小一點，開口的邊壓在胡瓜表面上
+ONI_CLOTH_SX = 1.02  # 虎皮腰布的寬（第十版：1.14 時比同高度的軀幹寬 4.4 公分，正面把前臂蓋住）
 ONI_CLUB_TOP = Vector((0.62, 0.46, 1.18))
 ONI_GRIP_HOLE = 0.054  # 金棒在拳頭那裡約 5.5 公分粗
 SHOULDER_HULL = {'kappa': {'x_from': 0.14, 'z_off': 0.0, 't_max': 0.05}, 'oni': {'x_from': 0.15, 'z_off': 0.0, 't_max': 0.05}}  # 填肩凸包：軀幹取脖子側面以外、轉軸高度以上；上臂取根部 t_max 以內
@@ -375,6 +379,15 @@ def sdf_arm(sx, key):
     return a0, w0, A['r1'], A['r2']
 
 
+def sdf_elbow(sx, key):
+    """第十版（赤鬼）：手臂兩段——上臂從肩膀斜面（a0）到身體側面的轉軸（肩頭，半徑 rE），前臂從轉軸照骨頭方向垂到手腕；沒有 elbow 回傳 None"""
+    A = ARMS[key]['sdf']
+    if not A.get('elbow'):
+        return None
+    sh, _ = arm_dir(sx, key)
+    return sh, A['rE']
+
+
 def sdf_body(key):
     """(f, lo, hi, h)：fuse(sdf=…) 用"""
     import sdf as S
@@ -385,7 +398,14 @@ def sdf_body(key):
     f = S.smin(f, S.sphere(*B['neck']), B['k_neck'])
     for sx in (-1, 1):
         a0, w0, r1, r2 = sdf_arm(sx, key)
-        f = S.smin(f, S.round_cone(tuple(a0), tuple(w0), r1, r2), B['k'])
+        el = sdf_elbow(sx, key)
+        if el:
+            # 上臂照 k 和軀幹平滑融合（肩膀圓順）；前臂只用小的 k_elbow 接上（smooth-min 會把距離小於 k 的縫補成一層膜，前臂和身體之間要留得出背景空隙）
+            e0, rE = el
+            f = S.smin(f, S.round_cone(tuple(a0), tuple(e0), r1, rE), B['k'])
+            f = S.smin(f, S.round_cone(tuple(e0), tuple(w0), rE, r2), ARMS[key]['sdf'].get('k_elbow', 0.015))
+        else:
+            f = S.smin(f, S.round_cone(tuple(a0), tuple(w0), r1, r2), B['k'])
     return f, B['lo'], B['hi'], B['h']
 
 
@@ -437,10 +457,13 @@ def build_arm(b, sx, bone, key, cover, skin, uv=None, grip=None):
     if A.get('sdf'):
         # 第九版：手臂是 SDF 的錐形膠囊（sdf_arm），這裡只放一個一樣形狀的來源零件（融合時抄顏色、骨頭權重、分手臂／軀幹），然後做手
         a0, w0, r1, r2 = sdf_arm(sx, key)
-        ax = (w0 - a0)
-        L = ax.length
-        rc = tuple(Vector((0, 0, 1)).rotation_difference(ax.normalized()).to_euler())
-        b.lathe('arm', [(0.002, -r1), (r1 * 0.7, -r1 * 0.7), (r1, 0.0), (r2, L), (r2 * 0.7, L + r2 * 0.7), (0.002, L + r2)], tuple(a0), skin, bone, seg=16, rot=rc)
+        el = sdf_elbow(sx, key)
+        segs = [(a0, el[0], r1, el[1]), (el[0], w0, el[1], r2)] if el else [(a0, w0, r1, r2)]
+        for p0, p1, q0, q1 in segs:
+            ax = (p1 - p0)
+            L = ax.length
+            rc = tuple(Vector((0, 0, 1)).rotation_difference(ax.normalized()).to_euler())
+            b.lathe('arm', [(0.002, -q0), (q0 * 0.7, -q0 * 0.7), (q0, 0.0), (q1, L), (q1 * 0.7, L + q1 * 0.7), (0.002, L + q1)], tuple(p0), skin, bone, seg=16, rot=rc)
         cap = tube = None
     else:
         cap = tube = 'parts'
@@ -983,7 +1006,7 @@ def build_oni(form=0):
     b.sphere('chest', 0.24, (0, -0.11, 0.48), O_SKIN_D, 'body', scale=(1.0, 0.7, 0.8), seg=14, rings=10)
     # 虎皮腰布：腰下一圈黃底、三條深色條紋
     # 虎皮（第二版）：條紋畫在貼圖上（第一版是幾顆深色球，近看像斑點）
-    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(1.14, 1.0, 0.52), seg=22, rings=10)
+    b.uv(cyl('robe')).sphere('cloth', 0.335, (0, 0, 0.3), O_TIGER, 'body', scale=(ONI_CLOTH_SX, 1.0, 0.52), seg=22, rings=10)  # 第十版：正面不比軀幹寬（1.14 → ONI_CLOTH_SX）
     # 和風配件（docs/37 7.12）：虎皮腰布上緣一條粗繩腰帶＋前面的結與兩條垂繩
     b.torus('obi', 0.335, 0.026, (0, 0, 0.45), O_OBI, 'body', seg=20, tube=4, scale=(1.1, 0.97, 1))
     b.sphere('obiknot', 0.05, (0, -0.325, 0.45), O_OBI, 'body', scale=(1.3, 0.8, 1), seg=8, rings=5)
@@ -1096,7 +1119,7 @@ def build_oni(form=0):
         'head': {1: {'rot': (0, 0, 0.03)}, 25: {'rot': (0.02, 0, -0.03)}, 49: {'rot': (0, 0, 0.03)}},
         'armR': {1: {'rot': (0, 0, 0)}, 25: {'rot': (-0.06, 0, 0)}, 49: {'rot': (0, 0, 0)}},
     })
-    joints.run_fused(body, arm, fused_spec('oni', ['body'], ['leg'], hand_parts=['palm'], hand_smooth=True, front_check=True, shoulder_check=True, neck_x=0.14, flat_check=True), names, '赤鬼' + ('' if not form else f'（化身{form}）'))
+    joints.run_fused(body, arm, fused_spec('oni', ['body'], ['leg'], hand_parts=['palm'], hand_smooth=True, front_check=True, shoulder_check=True, neck_x=0.14, flat_check=True, gap_check=True, gap_parts=('cloth', 'obi', 'obiknot', 'obitail'), cloth_part='cloth'), names, '赤鬼' + ('' if not form else f'（化身{form}）'))
     lib.export_glb(OUT + '/aka-oni' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
     joints.export_ids(body, arm, IDS + '/' + 'aka-oni' + ('' if not form else f'-f{form}') + '-ids.glb', objs[1:])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形

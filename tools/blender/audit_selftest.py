@@ -195,5 +195,51 @@ print('零件拼接（第五版的做法）：', [(r['關節'], r.get('靜止自
 hit = any('靜止時肩膀一帶就有' in x for x in p)
 print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：零件插在身體裡（不是一體網格）')
 ok = ok and hit
+
+# ── ⑬ 正面看得到手臂（第十版，只套用赤鬼）：第九版（手臂直的、腰布寬）要抓到「讀不出是一根手臂」「腰布比軀幹寬」；第十版要過 ──
+V9_ONI = {'sh': (0.395, -0.01, 0.45), 'hang': 22.0, 'palm': 0.098, 'palm_start': 0.09, 'sdf': {'phi': 65, 'inset': 1.0, 'r1': 0.11, 'r2': 0.072, 'free': 0.0}}
+
+
+def oni_body(mode):
+    lib.reset()
+    A = B['ARMS']['oni']
+    saved = {k: (dict(v) if isinstance(v, dict) else v) for k, v in A.items()}
+    if mode == 'v9':
+        A.update(V9_ONI)
+    try:
+        b = Builder(atlas_white=(0.5, 0.5))
+        b.sphere('torso', 0.33, (0, 0, 0.42), SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=22, rings=16)
+        b.sphere('chest', 0.24, (0, -0.11, 0.48), SKIN, 'body', scale=(1.0, 0.7, 0.8), seg=14, rings=10)
+        b.sphere('neck', 0.14, (0, 0, 0.66), SKIN, 'body', seg=10, rings=6)
+        b.sphere('cloth', 0.335, (0, 0, 0.3), SKIN, 'body', scale=(1.14 if mode == 'v9' else B['ONI_CLOTH_SX'], 1.0, 0.52), seg=22, rings=10)
+        b.torus('obi', 0.335, 0.026, (0, 0, 0.45), SKIN, 'body', seg=20, tube=4, scale=(1.1, 0.97, 1))
+        piv = {}
+        for sx, bone in ((-1, 'armL'), (1, 'armR')):
+            piv[bone] = B['build_arm'](b, sx, bone, 'oni', SKIN, SKIN)[0]
+        fuse.fuse(b, {'torso', 'chest', 'neck', 'arm'}, 'body', tris=B['FUSE_TRIS']['oni'], sdf=B['sdf_body']('oni'), **B['fuse_bands']('oni'))
+        names = joints.tag(b.parts)
+        ob = b.join('Body')
+        arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.6), 'root'),
+                                      **{k: (tuple(v), tuple(v + Vector((0, 0, 0.18))), 'body') for k, v in piv.items()}})
+        lib.bind(ob, arm)
+        spec = B['fused_spec']('oni', ['body'], [], hand_parts=['palm'], gap_check=True, gap_parts=('cloth', 'obi'), cloth_part='cloth')
+        spec['hips'] = []
+        return ob, arm, spec, names
+    finally:
+        A.clear()
+        A.update(saved)
+
+
+for mode, want_fail in (('v10', False), ('v9', True)):
+    p, rows = joints.audit_fused(*oni_body(mode))
+    gp = [x for x in p if '讀不出是一根手臂' in x or '腰布正面比' in x]
+    print(f'赤鬼 {mode}：', [(r['關節'], r.get('前臂和身體的空隙（公分）'), r.get('腰布比軀幹寬（公分）')) for r in rows], gp)
+    if want_fail:
+        for want in ('讀不出是一根手臂', '腰布正面比'):
+            hit = any(want in x for x in p)
+            print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
+            ok = ok and hit
+    else:
+        ok = ok and not gp
 print('稽核自我測試：', '✓ 通過' if ok else '✗ 不通過')
 sys.exit(0 if ok else 1)

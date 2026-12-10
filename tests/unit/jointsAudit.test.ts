@@ -46,6 +46,11 @@ describe('關節稽核', () => {
     expect(selftest).toContain("fused_body('v9')");
     expect(selftest).toContain('肩膀的大片平面');
     expect(build).toMatch(/sdf=sdf_body\('kappa'\)/);
+    expect(build).toMatch(/fused_spec\('oni'[^\n]*gap_check=True/);
+    expect(Number(rules.match(/'gap_len': ([0-9.]+)/)?.[1])).toBeGreaterThanOrEqual(0.03);
+    expect(Number(rules.match(/'gap_w': ([0-9.]+)/)?.[1])).toBeGreaterThanOrEqual(0.008);
+    expect(Number(rules.match(/'cloth_over': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.01);
+    expect(selftest).toContain('讀不出是一根手臂');
     expect(build).toMatch(/sdf=sdf_body\('oni'\)/);
     expect(build).toMatch(/fused_spec\('oni'[^\n]*shoulder_check=True/);
     expect(Number(rules.match(/'shelf_len': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.015);
