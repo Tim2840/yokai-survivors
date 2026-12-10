@@ -223,17 +223,17 @@ ARMS = {
     # D109 第五版（同赤鬼）：上臂根部半徑約軀幹半徑的 36%（0.117 ÷ 0.3255）、轉軸 → 手掌中心 0.213 → 0.173（短 19%）、肩點 0.45、手掌放大
     'kappa': {'sh': (0.33, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.12, 'cap': (0.065, 0.12, 0.13), 'cap_in': 0.055,
               'root': [(-0.075, 0.005), (-0.072, 0.037), (-0.065, 0.061), (-0.055, 0.081), (-0.043, 0.096), (-0.03, 0.107), (-0.015, 0.114), (-0.003, 0.117)],
-              'tube': [(0.013, 0.11), (0.03, 0.103), (0.048, 0.092), (0.065, 0.08), (0.078, 0.07), (0.11, 0.066)],
-              'tip': [(0.125, 0.058), (0.14, 0.036), (0.152, 0.005)], 'palm_start': 0.078, 'palm': 0.086,
+              'tube': [(0.013, 0.11), (0.03, 0.103), (0.048, 0.092), (0.062, 0.078), (0.076, 0.062), (0.11, 0.056)],
+              'tip': [(0.125, 0.05), (0.14, 0.032), (0.152, 0.005)], 'palm_start': 0.078, 'palm': 0.086,
               'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (20, 14), 'mitten': (1.0, 0.92, 1.18)},
     # 赤鬼（D109 第四版樣張，使用者：「手臂還是跟身體分離」）：手臂根部往外擴成喇叭狀（root：從軀幹裡的圓頂一路張開到轉軸，切線接上軀幹）、
     # 末端也是圓頂（tip，藏在手掌裡）；肩頭、手臂根部抄軀幹的法線、手掌靠手腕那段抄手臂的法線（nrm），交界的明暗連續；段數加到看不出稜角
     # D109 第五版（使用者授權：手臂太細、像一根管子掛在身側）：玩偶的肥短手臂——上臂根部半徑約軀幹半徑的 36%（0.135 ÷ 0.37）、
     # 整條縮短約 16%（轉軸 → 手掌中心 0.234 → 0.196）、肩點降到脖子以下（0.45）、往外再拉寬；手掌跟著放大（手腕／手掌 ≈ 0.82）
-    'oni': {'sh': (0.385, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.1, 'cap': (0.07, 0.14, 0.15), 'cap_in': 0.06,
+    'oni': {'sh': (0.385, -0.01, 0.45), 'hang': 37.5, 'fwd': 0.1, 'cap': (0.07, 0.14, 0.15), 'cap_in': 0.06,
             'root': [(-0.09, 0.006), (-0.086, 0.045), (-0.078, 0.075), (-0.066, 0.1), (-0.052, 0.118), (-0.036, 0.132), (-0.018, 0.141), (-0.004, 0.145)],
-            'tube': [(0.015, 0.136), (0.035, 0.128), (0.055, 0.113), (0.075, 0.094), (0.09, 0.082), (0.13, 0.077)],
-            'tip': [(0.15, 0.07), (0.165, 0.045), (0.175, 0.006)], 'palm_start': 0.09,
+            'tube': [(0.015, 0.136), (0.035, 0.124), (0.05, 0.11), (0.064, 0.095), (0.077, 0.08), (0.09, 0.067), (0.13, 0.06)],
+            'tip': [(0.15, 0.06), (0.165, 0.04), (0.175, 0.006)], 'palm_start': 0.09,
             'palm': 0.1, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (20, 14), 'mitten': (1.0, 0.92, 1.18)},
 }
 FUSED_NAMES = {'body', 'robebody'}
@@ -249,6 +249,18 @@ def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_ha
     return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arms': arms,
             'head_bottom': HC_Z - HR * HS[2], 'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}  # fuse.fuse() 產生的一體網格的零件名
 FUSE_TRIS = {'oni': 3000, 'kappa': 3000, 'chochin': 2600}  # 一體網格減面後的三角形預算（D109 第六版）
+# 肩膀骨頭權重的漸變帶（D109 第六版）：r ＝ 轉軸周圍多大範圍、iters ＝ 沿網格擴散幾次、off ＝ 中心從轉軸往外（x）／往上（z）挪多少
+FUSE_BAND = {'oni': {'r': 0.28, 'iters': 400, 'off': (0, 0), 'top': 0.11, 'blur': 0.025},
+             'kappa': {'r': 0.11, 'iters': 18, 'off': (0.0, 0.0)},
+             'chochin': {'r': 0.12, 'iters': 18, 'off': (0.0, 0.0)}}
+
+
+def fuse_bands(key):
+    B = FUSE_BAND[key]
+    ox, oz = B['off']
+    return {'bands': [('body', bone, arm_dir(sx, key)[0] + Vector((sx * ox, 0, oz)), B['r']) for sx, bone in ((-1, 'armL'), (1, 'armR'))],
+            'band_iters': B['iters'], 'blur': B.get('blur', 0.0),
+            'top': [('body', bone, arm_dir(sx, key)[0], B['top']) for sx, bone in ((-1, 'armL'), (1, 'armR'))] if B.get('top') else ()}
 WRIST_SKIN = {}  # D109 第四版：手腕和手掌同色（第三版的深一點膚色在接縫檢查量到 11.5 的跳變；手腕發白是法線的問題，已用法線轉移解決）
 
 
@@ -276,6 +288,8 @@ def palm_at(key):
     A = ARMS[key]
     if 'hand_center' in A:  # 第六版：連指手套（旋轉體）的拳頭中心
         return A['hand_center']
+    if 'palm_start' in A and 'mitten' in A:  # 第六版：連指手套沿手臂方向的半徑是 palm × mitten[2]，從 palm_start 開始
+        return A['palm_start'] + A['palm'] * A['mitten'][2]
     if 'palm_start' in A:  # 第五版：直接指定手掌從哪裡開始（肥短手臂：手臂收細到手腕之後馬上接手掌）
         return A['palm_start'] + A['palm'] * 1.1
     rw = (A.get('wrist') or A['tube'])[-1][1]
@@ -411,7 +425,7 @@ def build_chochin(form=0):
     # D109 第六版：衣身＋肩頭＋袖子＋袖袋融成一個網格（肩膀沒有接縫）；貼圖照僧衣的圓筒展開
     fuse.fuse(b, {'robe', 'shoulder', 'sleeve', 'sode'}, 'robebody', voxel=0.007, smooth=(0.5, 10), tris=FUSE_TRIS['chochin'],
               uv=('cyl', lambda u, v: rect_uv(CA['robe'], u, v), 0.2, 0.64),
-              bands=[('body', bone, arm_dir(sx, 'chochin')[0], 0.12) for sx, bone in ((-1, 'armL'), (1, 'armR'))])
+              **fuse_bands('chochin'))
     # ── 頭（第四版，使用者：「五官正確的位置」「瀏海跟後面頭髮分離」）──
     # 五官：眼睛在臉的上半部偏下（髮際線到下巴的 45% 處）、眼距約一個眼寬、嘴在 75% 處；位置用 head_y 算在表面上、依法線傾斜。
     # 頭髮：一整片貼著頭骨的外殼（hair_shell），髮際線是連續曲線，瀏海、鬢角、後頸同一片。
@@ -692,7 +706,7 @@ def build_kappa(form=0):
             b.cone('cucumber', 0.045, 0.036, 0.44, (hand.x - 0.01, hand.y - 0.015, hand.z + 0.03), K_CUC, bone, rot=(-0.25, 0, -0.15), seg=10)
     # D109 第六版：軀幹＋脖子＋肩頭＋手臂＋連指手套融成一個網格；肚子的白圈仍是貼在表面的一片（邊緣平滑）
     fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, smooth=(0.5, 12), tris=FUSE_TRIS['kappa'],
-              bands=[('body', bone, arm_dir(sx, 'kappa')[0], 0.11) for sx, bone in ((-1, 'armL'), (1, 'armR'))])
+              pin={'palm'}, **fuse_bands('kappa'))
     # 腳：短腿＋黃色的蹼
     for sx, bone in ((-1, 'legL'), (1, 'legR')):
         rod(b, 'leg', (sx * 0.14, 0, 0.22), (sx * 0.14, -0.02, 0.08), 0.085, 0.075, K_SKIN, bone, seg=10)
@@ -825,7 +839,7 @@ def build_oni(form=0):
             b.torus('bangle', wr + 0.01, 0.02, tuple(sh + dr * (tw - 0.035)), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=10, tube=4)
     # D109 第六版：軀幹＋胸＋脖子＋肩頭＋手臂＋連指手套融成一個網格（體素 7 公釐 → 平滑 → 減面），肩膀的骨頭權重有 5 公分左右的漸變帶
     fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, smooth=(0.5, 12), tris=FUSE_TRIS['oni'],
-              bands=[('body', bone, arm_dir(sx, 'oni')[0], 0.22) for sx, bone in ((-1, 'armL'), (1, 'armR'))], band_iters=120)
+              pin={'palm'}, **fuse_bands('oni'))
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
     # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）；D109：握在下垂的右手裡，往上經過肩膀外側、靠到肩後
     c0 = grip - Vector((0.02, -0.03, 0.08))

@@ -396,7 +396,9 @@ def run(ob, arm, spec, names, label, strict=True, pending=None):
 #   ⑤ 同上的姿勢：肩膀一帶的三角形沒有翻面、面積是靜止的 0.3～3 倍（蒙皮後不破面）
 #   ⑥ 手掌離軀幹（主要權重在身體骨頭的部分）≥ 1 公分
 # 「舊版要紅」：零件版的手臂插在軀幹裡，靜止時就有大量互穿的三角形（第 ④ 項）。
-FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0)}
+import os as _os
+_DBG = bool(_os.environ.get('JDEBUG'))
+FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0), 'pivot_skip': 0.12}
 
 
 def _normal(a, b, c):
@@ -426,7 +428,12 @@ def _self_hits(P, tris, region_tris):
         if set(sub[a]) & set(sub[b]):
             continue
         n += 1
+        if _DBG and _DBG_HITS is not None:
+            _DBG_HITS.append((sum((P[v] for v in sub[a]), Vector()) / 3, sum((P[v] for v in sub[b]), Vector()) / 3))
     return n
+
+
+_DBG_HITS = []
 
 
 def audit_fused(ob, arm, spec, names):
@@ -439,11 +446,20 @@ def audit_fused(ob, arm, spec, names):
     fused = set(spec['fused'])
     hands = set(spec.get('hand_parts', []))
     in_fused = [nm in fused for nm in pname]
+    import fuse as _fz
+    fs = me.attributes.get('fsrc')
+    fsrc = [_fz.SRC[d.value] for d in fs.data] if fs else ['—'] * len(rest)
+    arm_src = set(spec.get('arm_src', ('arm', 'palm')))
+    hand_src = set(spec.get('hand_src', ('palm',)))  # 手掌（拳頭）的來源零件
     tris = [t for t in tris if all(in_fused[v] for v in t)] + [t for t in tris if all(pname[v] in hands for v in t)]
     problems, rows = [], []
     head_z = spec.get('head_bottom')
-    body_tris = [t for t in tris if all(dom[v][0] not in {j['bone'] for j in spec['arms']} for v in t)]
-    body_bvh = BVHTree.FromPolygons(rest, body_tris, all_triangles=True) if body_tris else None
+    body_tris = [t for t in tris if all(in_fused[v] and fsrc[v] not in arm_src for v in t)]
+    # 一體網格的軀幹是開口的面（手臂從那裡長出去），沒有「裡外」——手掌離軀幹量「沒有正負的最近距離」，
+    # 而且不算轉軸附近（腋下、肩頭，本來就和手臂連著）的軀幹三角形
+    pivs = [arm.matrix_world @ arm.data.bones[j['bone']].head_local for j in spec['arms']]
+    far = [t for t in body_tris if all(min((rest[v] - p).length for p in pivs) > FUSED_RULES['pivot_skip'] for v in t)]
+    body_bvh = BVHTree.FromPolygons(rest, far, all_triangles=True) if far else None
     zs = [rest[i].z for i in range(len(rest)) if dom[i][0] == 'body' and in_fused[i]]
     zlo, zhi = (min(zs), max(zs)) if zs else (0, 1)
     regions = {}
@@ -469,10 +485,12 @@ def audit_fused(ob, arm, spec, names):
             problems.append(f'{n}：靜止時手臂和正下方夾 {ang:.0f}°（要 {lo:.0f}°～{hi:.0f}°）')
         ax = d.normalized()
         # ③ 截面連續：手臂骨頭為主的頂點（一體網格的手臂、或另外的手）
+        side = 1 if piv.x > 0 else -1
         if spec.get('arm_from_hands'):  # 提燈小僧：袖子和衣身融在一起（配件），手臂截面只量從袖口伸出來的手
-            av = [i for i in range(len(rest)) if dom[i][0] == b and pname[i] in hands]
+            av = [i for i in range(len(rest)) if rest[i].x * side > 0 and pname[i] in hands]
         else:
-            av = [i for i in range(len(rest)) if dom[i][0] == b and (in_fused[i] or pname[i] in hands)]
+            # 手臂的頂點：融合前最近的來源是手臂／手掌零件（fsrc）。不能用「哪根骨頭權重最大」——肩膀的漸變帶會把腋下的軀幹也算進來
+            av = [i for i in range(len(rest)) if rest[i].x * side > 0 and in_fused[i] and fsrc[i] in arm_src]
 
         def tpos(i):
             return (rest[i] - piv).dot(ax)
@@ -505,8 +523,11 @@ def audit_fused(ob, arm, spec, names):
             problems.append(f'{n}：量不到手腕或手掌（手臂骨頭的頂點對嗎？）')
         # ⑥ 手掌離軀幹
         if body_bvh is not None:
-            palm_v = [i for i in av if tpos(i) > ps]
-            gap = min((_signed([body_bvh], rest[i]) for i in palm_v), default=1.0)
+            palm_v = [i for i in range(len(rest)) if rest[i].x * side > 0 and (fsrc[i] in hand_src or pname[i] in hands)]
+            gap = min((body_bvh.find_nearest(rest[i])[3] for i in palm_v), default=1.0)
+            if _DBG:
+                gi = min(palm_v, key=lambda i: body_bvh.find_nearest(rest[i])[3])
+                print('DBG gap', n, tuple(round(x, 3) for x in rest[gi]), tuple(round(x, 3) for x in body_bvh.find_nearest(rest[gi])[0]), fsrc[gi])
             row['手掌離軀幹'] = round(gap, 3)
             if gap < RULES['palm_gap']:
                 problems.append(f'{n}：手掌貼在身體上（離軀幹 {gap:.3f} 公尺，要 ≥ {RULES["palm_gap"]}）')
@@ -546,7 +567,11 @@ def audit_fused(ob, arm, spec, names):
         where = label + (f'@{f:.0f}' if tr else '')
         for n, (b, piv, reg) in regions.items():
             w = worst[n]
+            _DBG_HITS.clear()
             h = _self_hits(P, tris, reg) - rest_hits[n] if tr or swing else rest_hits[n]
+            if _DBG and h > 0:
+                for pa, pb in _DBG_HITS:
+                    print('DBG hit', n, where, tuple(round(x, 3) for x in pa - piv), tuple(round(x, 3) for x in pb - piv))
             if h > w['自交']:
                 w['自交'], w['位置'] = h, where
             for ti in reg:
@@ -558,6 +583,9 @@ def audit_fused(ob, arm, spec, names):
                 if n1.dot(n0) < -0.2 and (tr or swing):
                     w['翻面'] += 1
                 r = a1 / a0
+                if _DBG and (r < 0.3 or r > 3.0 or (n1.dot(n0) < -0.2 and (tr or swing))):
+                    cc = (rest[a] + rest[bb] + rest[c]) / 3 - piv
+                    print('DBG', n, where, f'r={r:.2f}', 'flip' if n1.dot(n0) < -0.2 else '', f'rel=({cc.x:+.3f},{cc.y:+.3f},{cc.z:+.3f})', fsrc[a], fsrc[bb], fsrc[c], [f'{dom[v][0]}:{dom[v][1]:.2f}' for v in (a, bb, c)])
                 w['面積比'][0] = min(w['面積比'][0], r)
                 w['面積比'][1] = max(w['面積比'][1], r)
     for t, m in zip(tracks, saved):
@@ -616,8 +644,9 @@ def run_fused(ob, arm, spec, names, label, strict=True):
     problems += hp
     rows += hrows
     CLASSES[ob.name] = classify_fused(ob, arm, spec, names)
-    if ATTR in ob.data.attributes:
-        ob.data.attributes.remove(ob.data.attributes[ATTR])
+    for a in (ATTR, 'fsrc'):
+        if a in ob.data.attributes:
+            ob.data.attributes.remove(ob.data.attributes[a])
     print(f'── 關節稽核・一體網格版（docs/29 4e）：{label} ──')
     for r in rows:
         print('   ' + '、'.join(f'{k} {v}' for k, v in r.items()))

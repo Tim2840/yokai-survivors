@@ -18,18 +18,36 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 
+SRC = ['—']  # fsrc 編號 → 來源零件名（0 ＝ 不是融合出來的頂點）
+
+
+def src_code(n):
+    if n not in SRC:
+        SRC.append(n)
+    return SRC.index(n)
+
+
 def _apply(ob, mod):
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
-def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4):
+def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0):
     """b：Builder；names：要融成一塊的零件名（base name）；回傳新物件（已放回 b.parts，原零件刪掉）。
     uv(co) → (u, v)：新網格的貼圖座標（None ＝ 用 b.atlas_white）。
-    bands：[(骨頭A, 骨頭B, 中心 Vector, 半徑)]：中心半徑內的頂點，A／B 兩根骨頭的權重沿網格擴散 band_iters 次（漸變帶）"""
+    bands：[(骨頭A, 骨頭B, 中心 Vector, 半徑)]：中心半徑內的頂點，A／B 兩根骨頭的權重沿網格擴散 band_iters 次（漸變帶）。
+    top：[(骨頭A, 骨頭B, 轉軸 Vector, 高度)]：轉軸上方的頂點，B 的權重隨高度漸漸讓給 A（肩膀頂端跟著軀幹，擺手時肩頭不摺）。
+    blur：漸變帶裡的權重再用空間距離（不是網格的邊）做一次高斯模糊（σ 公尺）——減面後三角形大小不一，只沿邊擴散會一格粗一格細。
+    pin：來源零件名；這些零件來的頂點在擴散時權重釘住不動（手掌一定 100% 跟著手臂走，不被肩膀的漸變帶拉回軀幹）"""
     parts = [o for o in b.parts if o.name.split('.')[0] in names]
     for o in parts:
         b.parts.remove(o)
+    # 每個零件記來源編號（1 起算）：融合後每個頂點記「最近的來源是哪個零件」（屬性 fsrc，給關節稽核分手臂／軀幹，不匯出）
+    for o in parts:
+        a = o.data.attributes.new('fsrc', 'INT', 'POINT')
+        k = src_code(o.name.split('.')[0])
+        for d in a.data:
+            d.value = k
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts:
         o.select_set(True)
@@ -48,6 +66,7 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
             s_col[lp.vertex_index] = tuple(col.data[li].color)
     gname = {g.index: g.name for g in src.vertex_groups}
     s_w = [{gname[g.group]: g.weight for g in v.groups} for v in sme.vertices]
+    s_src = [d.value for d in sme.attributes['fsrc'].data]
     s_tree = BVHTree.FromObject(src, bpy.context.evaluated_depsgraph_get())
     s_polys = [list(p.vertices) for p in sme.polygons]
     # 新網格
@@ -111,6 +130,11 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
         c = tuple(VC[lp.vertex_index])
         ca.data[li].color = keep_color(pos[lp.vertex_index], c) if keep_color else c
     me.color_attributes.active_color = ca
+    if 'fsrc' in me.attributes:
+        me.attributes.remove(me.attributes['fsrc'])
+    fa = me.attributes.new('fsrc', 'INT', 'POINT')
+    for i, n in enumerate(near):
+        fa.data[i].value = s_src[n]
     bones = sorted({k for w in s_w for k in w})
     W = np.zeros((len(pos), len(bones)))
     bi = {k: i for i, k in enumerate(bones)}
@@ -118,6 +142,7 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
         for k, w in s_w[n].items():
             W[i, bi[k]] = w
     # 漸變帶：中心半徑內、兩根骨頭之間沿網格擴散
+    pinned = np.array([SRC[s_src[n]] in pin for n in near], bool)
     if bands:
         E = np.array([e.vertices[:] for e in me.edges])
         P = np.array([tuple(p) for p in pos])
@@ -126,6 +151,7 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
                 continue
             ia, ib = bi[A], bi[B]
             reg = np.linalg.norm(P - np.array(tuple(c)), axis=1) < r
+            reg &= ~pinned
             for _ in range(band_iters):
                 acc = W.copy()
                 deg = np.ones(len(P))
@@ -138,6 +164,37 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
                 for k in (ia, ib):
                     W[reg, k] = nw[reg, k]
         W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+    if top:
+        P = np.array([tuple(p) for p in pos])
+        for A, B, c, h in top:
+            if A not in bi or B not in bi:
+                continue
+            ia, ib = bi[A], bi[B]
+            x = np.clip((P[:, 2] - c.z) / h, 0, 1)
+            k = x * x * (3 - 2 * x)
+            side = np.sign(c.x) * P[:, 0] > 0
+            k = np.where(side & ~pinned, k, 0.0)
+            mv = W[:, ib] * k
+            W[:, ib] -= mv
+            W[:, ia] += mv
+    if blur and bands:
+        P = np.array([tuple(p) for p in pos])
+        kd = KDTree(len(pos))
+        for i, p in enumerate(pos):
+            kd.insert(p, i)
+        kd.balance()
+        reg = np.zeros(len(pos), bool)
+        for A, B, c, r in bands:
+            reg |= np.linalg.norm(P - np.array(tuple(c)), axis=1) < r
+        reg &= ~pinned
+        W2 = W.copy()
+        for i in np.nonzero(reg)[0]:
+            hits = kd.find_range(pos[i], 3 * blur)
+            idx = np.array([h[1] for h in hits])
+            d = np.array([h[2] for h in hits])
+            g = np.exp(-0.5 * (d / blur) ** 2)
+            W2[i] = (W[idx] * g[:, None]).sum(0) / g.sum()
+        W = W2
     for k, i in bi.items():
         g = dup.vertex_groups.new(name=k)
         for vi in np.nonzero(W[:, i] > 1e-4)[0]:
