@@ -124,36 +124,122 @@ B = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bui
 sys.argv = _argv
 
 
-def fused_body(fused):
-    """河童真正的軀幹、脖子、手臂、連指手套（build.py 的 ARMS['kappa'] 與 build_arm）：fused ＝ 用 build_kappa 同一組參數融成一塊"""
+V6_KAPPA = {'sh': (0.33, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.12, 'cap': (0.065, 0.12, 0.13), 'palm': 0.09, 'thumb': None}  # 第六版（v110）河童的手臂
+
+
+def fused_body(mode):
+    """河童真正的軀幹、脖子、手臂、連指手套（build.py 的 ARMS['kappa']、build_arm、fuse 參數）。
+    mode：'v9' ＝ 現在的做法（SDF 平滑聯集）；'v8' ＝ 第八版（填肩凸包：肩膀是大片平面）；'v7' ＝ 第七版（沒有填肩：肩膀是水平平台）；
+    'v6' ＝ 第六版（手也融進去、手臂下垂 36°）；'parts' ＝ 零件分開插在一起（第五版）"""
     lib.reset()
-    b = Builder(atlas_white=(0.5, 0.5))
-    b.sphere('torso', 0.31, (0, 0, 0.4), SKIN, 'body', scale=(1.05, 0.95, 1.02), seg=22, rings=15)
-    b.sphere('neck', 0.13, (0, 0, 0.64), SKIN, 'body', seg=10, rings=6)
-    piv = {}
-    for sx, bone in ((-1, 'armL'), (1, 'armR')):
-        piv[bone] = B['build_arm'](b, sx, bone, 'kappa', SKIN, SKIN)[0]
-    if fused:
-        fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], pin={'palm'}, **B['fuse_bands']('kappa'))
-    names = joints.tag(b.parts)
-    ob = b.join('Body')
-    arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.6), 'root'),
-                                  **{k: (tuple(v), tuple(v + Vector((0, 0, 0.18))), 'body') for k, v in piv.items()}})
-    lib.bind(ob, arm)
-    lib.make_action(arm, 'walk', 16, {'armL': {1: {'rot': (-0.5, 0, 0)}, 9: {'rot': (0.5, 0, 0)}, 17: {'rot': (-0.5, 0, 0)}},
-                                      'armR': {1: {'rot': (0.5, 0, 0)}, 9: {'rot': (-0.5, 0, 0)}, 17: {'rot': (0.5, 0, 0)}}})
-    spec = B['fused_spec']('kappa', ['body'] if fused else ['torso', 'neck', 'shoulder', 'arm', 'palm'], [])
-    spec['hips'] = []
-    return ob, arm, spec, names
+    A = B['ARMS']['kappa']
+    saved = dict(A)
+    if mode == 'v6':
+        A.update(V6_KAPPA)
+    if mode != 'v9':
+        A.pop('sdf', None)  # 第六～八版沒有 SDF 手臂
+    try:
+        b = Builder(atlas_white=(0.5, 0.5))
+        b.sphere('torso', 0.31, (0, 0, 0.4), SKIN, 'body', scale=(1.05, 0.95, 1.02), seg=22, rings=15)
+        b.sphere('neck', 0.13, (0, 0, 0.64), SKIN, 'body', seg=10, rings=6)
+        piv = {}
+        for sx, bone in ((-1, 'armL'), (1, 'armR')):
+            piv[bone] = B['build_arm'](b, sx, bone, 'kappa', SKIN, SKIN)[0]
+        if mode == 'v9':
+            fuse.fuse(b, {'torso', 'neck', 'arm'}, 'body', tris=B['FUSE_TRIS']['kappa'], sdf=B['sdf_body']('kappa'), **B['fuse_bands']('kappa'))
+        elif mode == 'v8':
+            B['shoulder_hull'](b, 'kappa', {'torso'}, SKIN)
+            fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'slope'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], snap=B['fuse_snap']('kappa'), **B['fuse_bands']('kappa'))
+        elif mode == 'v7':
+            fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], snap=B['fuse_snap']('kappa'), **B['fuse_bands']('kappa'))
+        elif mode == 'v6':
+            fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], pin={'palm'}, **B['fuse_bands']('kappa'))
+        names = joints.tag(b.parts)
+        ob = b.join('Body')
+        arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.6), 'root'),
+                                      **{k: (tuple(v), tuple(v + Vector((0, 0, 0.18))), 'body') for k, v in piv.items()}})
+        lib.bind(ob, arm)
+        lib.make_action(arm, 'walk', 16, {'armL': {1: {'rot': (-0.5, 0, 0)}, 9: {'rot': (0.5, 0, 0)}, 17: {'rot': (-0.5, 0, 0)}},
+                                          'armR': {1: {'rot': (0.5, 0, 0)}, 9: {'rot': (-0.5, 0, 0)}, 17: {'rot': (0.5, 0, 0)}}})
+        fused_names = ['body'] if mode != 'parts' else ['torso', 'neck', 'shoulder', 'arm', 'palm']
+        spec = B['fused_spec']('kappa', fused_names, [], hand_parts=['palm'] if mode in ('v7', 'v8', 'v9') else [], hand_smooth=True, front_check=True, shoulder_check=True, neck_x=0.13, flat_check=True)
+        spec['hips'] = []
+        return ob, arm, spec, names
+    finally:
+        A.clear()
+        A.update(saved)
 
 
-p, rows = joints.audit_fused(*fused_body(True))
-print('一體網格：', [(r['關節'], r.get('截面半徑（公分）'), r.get('手腕／手掌'), r.get('靜止自交'), r.get('擺手／動畫自交（比靜止多）'), r.get('翻面')) for r in rows], '→', '通過' if not p else p)
+p, rows = joints.audit_fused(*fused_body('v9'))
+print('SDF 平滑聯集（第九版）：', [(r['關節'], r.get('手腕／手掌'), r.get('正面下垂角'), r.get('正面寬度（公分）'), r.get('肩線最長平台（公分）'), r.get('肩線凸包（度）'), r.get('最平的格子（度）'), r.get('擺手／動畫自交（比靜止多）'), r.get('翻面')) for r in rows], '→', '通過' if not p else p)
 ok = ok and not p
-p, rows = joints.audit_fused(*fused_body(False))
+p, rows = joints.audit_fused(*fused_body('v8'))
+print('第八版（凸包填肩）：', [(r['關節'], r.get('最平的格子（度）'), r.get('平面格子')) for r in rows])
+hit = any('是平面' in x for x in p)
+print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：肩膀的大片平面')
+ok = ok and hit
+
+p, rows = joints.audit_fused(*fused_body('v7'))
+print('第七版（肩膀是水平平台）：', [(r['關節'], r.get('肩線最長平台（公分）'), r.get('肩線凸包（度）')) for r in rows])
+hit = any('像墊肩的平台' in x for x in p)
+print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：肩膀的水平平台')
+ok = ok and hit
+p, rows = joints.audit_fused(*fused_body('v6'))
+print('第六版（手融進去、下垂 36°）：', [(r['關節'], r.get('手掌橢球偏差（公釐）'), r.get('正面下垂角')) for r in rows])
+for want in ('手掌表面不平滑', '正面看手臂往外張'):
+    hit = any(want in x for x in p)
+    print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
+    ok = ok and hit
+p, rows = joints.audit_fused(*fused_body('parts'))
 print('零件拼接（第五版的做法）：', [(r['關節'], r.get('靜止自交')) for r in rows])
 hit = any('靜止時肩膀一帶就有' in x for x in p)
 print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：零件插在身體裡（不是一體網格）')
 ok = ok and hit
+
+# ── ⑬ 正面看得到手臂（第十版，只套用赤鬼）：第九版（手臂直的、腰布寬）要抓到「讀不出是一根手臂」「腰布比軀幹寬」；第十版要過 ──
+V9_ONI = {'sh': (0.395, -0.01, 0.45), 'hang': 22.0, 'palm': 0.098, 'palm_start': 0.09, 'sdf': {'phi': 65, 'inset': 1.0, 'r1': 0.11, 'r2': 0.072, 'free': 0.0}}
+
+
+def oni_body(mode):
+    lib.reset()
+    A = B['ARMS']['oni']
+    saved = {k: (dict(v) if isinstance(v, dict) else v) for k, v in A.items()}
+    if mode == 'v9':
+        A.update(V9_ONI)
+    try:
+        b = Builder(atlas_white=(0.5, 0.5))
+        b.sphere('torso', 0.33, (0, 0, 0.42), SKIN, 'body', scale=(1.12, 0.96, 1.02), seg=22, rings=16)
+        b.sphere('chest', 0.24, (0, -0.11, 0.48), SKIN, 'body', scale=(1.0, 0.7, 0.8), seg=14, rings=10)
+        b.sphere('neck', 0.14, (0, 0, 0.66), SKIN, 'body', seg=10, rings=6)
+        b.sphere('cloth', 0.335, (0, 0, 0.3), SKIN, 'body', scale=(1.14 if mode == 'v9' else B['ONI_CLOTH_SX'], 1.0, 0.52), seg=22, rings=10)
+        b.torus('obi', 0.335, 0.026, (0, 0, 0.45), SKIN, 'body', seg=20, tube=4, scale=(1.1, 0.97, 1))
+        piv = {}
+        for sx, bone in ((-1, 'armL'), (1, 'armR')):
+            piv[bone] = B['build_arm'](b, sx, bone, 'oni', SKIN, SKIN)[0]
+        fuse.fuse(b, {'torso', 'chest', 'neck', 'arm'}, 'body', tris=B['FUSE_TRIS']['oni'], sdf=B['sdf_body']('oni'), **B['fuse_bands']('oni'))
+        names = joints.tag(b.parts)
+        ob = b.join('Body')
+        arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.6), 'root'),
+                                      **{k: (tuple(v), tuple(v + Vector((0, 0, 0.18))), 'body') for k, v in piv.items()}})
+        lib.bind(ob, arm)
+        spec = B['fused_spec']('oni', ['body'], [], hand_parts=['palm'], gap_check=True, gap_parts=('cloth', 'obi'), cloth_part='cloth')
+        spec['hips'] = []
+        return ob, arm, spec, names
+    finally:
+        A.clear()
+        A.update(saved)
+
+
+for mode, want_fail in (('v10', False), ('v9', True)):
+    p, rows = joints.audit_fused(*oni_body(mode))
+    gp = [x for x in p if '讀不出是一根手臂' in x or '腰布正面比' in x]
+    print(f'赤鬼 {mode}：', [(r['關節'], r.get('前臂和身體的空隙（公分）'), r.get('腰布比軀幹寬（公分）')) for r in rows], gp)
+    if want_fail:
+        for want in ('讀不出是一根手臂', '腰布正面比'):
+            hit = any(want in x for x in p)
+            print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
+            ok = ok and hit
+    else:
+        ok = ok and not gp
 print('稽核自我測試：', '✓ 通過' if ok else '✗ 不通過')
 sys.exit(0 if ok else 1)
