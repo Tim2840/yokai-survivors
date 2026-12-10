@@ -325,7 +325,7 @@ def run(parts, spec, label='character', strict=True):
     for p in problems:
         print(f'   ✗ {p}')
     print(f'   結果：{"✗ 不通過（" + str(len(problems)) + " 項）" if problems else "✓ 通過"}')
-    if problems and strict:
+    if problems and strict and not __import__("os").environ.get("JPREVIEW"):  # JPREVIEW：只給建模時預覽（不准用在 model:build）
         raise SystemExit(1)
     return problems
 

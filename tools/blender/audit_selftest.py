@@ -112,5 +112,48 @@ for want in ('太高', '嵌進軀幹', '不是連續漸細', '手腕太細', '�
     hit = any(want in x for x in p)
     print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：{want}')
     ok = ok and hit
+
+# ── 關節稽核・一體網格版（docs/29 4e 第 8 項，D109 第六版）：同一組零件（軀幹、肩頭、手臂、連指手套）
+#    分開插在一起（第五版的做法）→ 要抓到「靜止就互穿」；融成一個網格（fuse）→ 要過 ──
+import fuse  # noqa: E402
+import os  # noqa: E402
+import runpy  # noqa: E402
+_argv = sys.argv
+sys.argv = [_argv[0], _argv[1], '/nonexistent/models']  # build.py 匯入時讀輸出路徑；run_name 不是 __main__，不會建模
+B = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build.py'), run_name='selftest')  # build.py 的函式與參數
+sys.argv = _argv
+
+
+def fused_body(fused):
+    """河童真正的軀幹、脖子、手臂、連指手套（build.py 的 ARMS['kappa'] 與 build_arm）：fused ＝ 用 build_kappa 同一組參數融成一塊"""
+    lib.reset()
+    b = Builder(atlas_white=(0.5, 0.5))
+    b.sphere('torso', 0.31, (0, 0, 0.4), SKIN, 'body', scale=(1.05, 0.95, 1.02), seg=22, rings=15)
+    b.sphere('neck', 0.13, (0, 0, 0.64), SKIN, 'body', seg=10, rings=6)
+    piv = {}
+    for sx, bone in ((-1, 'armL'), (1, 'armR')):
+        piv[bone] = B['build_arm'](b, sx, bone, 'kappa', SKIN, SKIN)[0]
+    if fused:
+        fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], pin={'palm'}, **B['fuse_bands']('kappa'))
+    names = joints.tag(b.parts)
+    ob = b.join('Body')
+    arm = lib.make_armature('R', {'root': ((0, 0, 0), (0, 0, 0.1), None), 'body': ((0, 0, 0.12), (0, 0, 0.6), 'root'),
+                                  **{k: (tuple(v), tuple(v + Vector((0, 0, 0.18))), 'body') for k, v in piv.items()}})
+    lib.bind(ob, arm)
+    lib.make_action(arm, 'walk', 16, {'armL': {1: {'rot': (-0.5, 0, 0)}, 9: {'rot': (0.5, 0, 0)}, 17: {'rot': (-0.5, 0, 0)}},
+                                      'armR': {1: {'rot': (0.5, 0, 0)}, 9: {'rot': (-0.5, 0, 0)}, 17: {'rot': (0.5, 0, 0)}}})
+    spec = B['fused_spec']('kappa', ['body'] if fused else ['torso', 'neck', 'shoulder', 'arm', 'palm'], [])
+    spec['hips'] = []
+    return ob, arm, spec, names
+
+
+p, rows = joints.audit_fused(*fused_body(True))
+print('一體網格：', [(r['關節'], r.get('截面半徑（公分）'), r.get('手腕／手掌'), r.get('靜止自交'), r.get('擺手／動畫自交（比靜止多）'), r.get('翻面')) for r in rows], '→', '通過' if not p else p)
+ok = ok and not p
+p, rows = joints.audit_fused(*fused_body(False))
+print('零件拼接（第五版的做法）：', [(r['關節'], r.get('靜止自交')) for r in rows])
+hit = any('靜止時肩膀一帶就有' in x for x in p)
+print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：零件插在身體裡（不是一體網格）')
+ok = ok and hit
 print('稽核自我測試：', '✓ 通過' if ok else '✗ 不通過')
 sys.exit(0 if ok else 1)

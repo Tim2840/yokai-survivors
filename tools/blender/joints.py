@@ -448,7 +448,7 @@ def audit_fused(ob, arm, spec, names):
     in_fused = [nm in fused for nm in pname]
     import fuse as _fz
     fs = me.attributes.get('fsrc')
-    fsrc = [_fz.SRC[d.value] for d in fs.data] if fs else ['—'] * len(rest)
+    fsrc = [_fz.SRC[d.value] for d in fs.data] if fs else pname  # 沒融合過（零件版）：來源就是零件本身
     arm_src = set(spec.get('arm_src', ('arm', 'palm')))
     hand_src = set(spec.get('hand_src', ('palm',)))  # 手掌（拳頭）的來源零件
     tris = [t for t in tris if all(in_fused[v] for v in t)] + [t for t in tris if all(pname[v] in hands for v in t)]
@@ -654,6 +654,6 @@ def run_fused(ob, arm, spec, names, label, strict=True):
     for p in problems:
         print(f'   ✗ {p}')
     print(f'   結果：{"✗ 不通過（" + str(len(problems)) + " 項）" if problems else "✓ 通過"}')
-    if problems and strict:
+    if problems and strict and not _os.environ.get("JPREVIEW"):  # JPREVIEW：只給建模時預覽（不准用在 model:build）
         raise SystemExit(1)
     return problems, rows

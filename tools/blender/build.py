@@ -232,7 +232,7 @@ ARMS = {
     # 整條縮短約 16%（轉軸 → 手掌中心 0.234 → 0.196）、肩點降到脖子以下（0.45）、往外再拉寬；手掌跟著放大（手腕／手掌 ≈ 0.82）
     'oni': {'sh': (0.385, -0.01, 0.45), 'hang': 37.5, 'fwd': 0.1, 'cap': (0.07, 0.14, 0.15), 'cap_in': 0.06,
             'root': [(-0.09, 0.006), (-0.086, 0.045), (-0.078, 0.075), (-0.066, 0.1), (-0.052, 0.118), (-0.036, 0.132), (-0.018, 0.141), (-0.004, 0.145)],
-            'tube': [(0.015, 0.136), (0.035, 0.124), (0.05, 0.11), (0.064, 0.095), (0.077, 0.08), (0.09, 0.067), (0.13, 0.06)],
+            'tube': [(0.015, 0.136), (0.035, 0.124), (0.05, 0.11), (0.064, 0.094), (0.077, 0.078), (0.09, 0.064), (0.13, 0.058)],
             'tip': [(0.15, 0.06), (0.165, 0.04), (0.175, 0.006)], 'palm_start': 0.09,
             'palm': 0.1, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (20, 14), 'mitten': (1.0, 0.92, 1.18)},
 }
@@ -255,10 +255,13 @@ FUSE_BAND = {'oni': {'r': 0.28, 'iters': 400, 'off': (0, 0), 'top': 0.11, 'blur'
              'chochin': {'r': 0.3, 'iters': 400, 'off': (0, 0), 'top': 0.1, 'blur': 0.022}}
 
 
+FUSE_SMOOTH = {'oni': {'smooth': (0.5, 12), 'relax': (0.3, 4)}, 'kappa': {'smooth': (0.5, 12), 'relax': (0.3, 4)}, 'chochin': {'smooth': (0.5, 10), 'relax': (0.3, 4)}}  # 體素重建後的平滑、減面後的鬆弛
+
+
 def fuse_bands(key):
     B = FUSE_BAND[key]
     ox, oz = B['off']
-    return {'bands': [('body', bone, arm_dir(sx, key)[0] + Vector((sx * ox, 0, oz)), B['r']) for sx, bone in ((-1, 'armL'), (1, 'armR'))],
+    return {**FUSE_SMOOTH[key], 'bands': [('body', bone, arm_dir(sx, key)[0] + Vector((sx * ox, 0, oz)), B['r']) for sx, bone in ((-1, 'armL'), (1, 'armR'))],
             'band_iters': B['iters'], 'blur': B.get('blur', 0.0),
             'top': [('body', bone, arm_dir(sx, key)[0], B['top']) for sx, bone in ((-1, 'armL'), (1, 'armR'))] if B.get('top') else ()}
 WRIST_SKIN = {}  # D109 第四版：手腕和手掌同色（第三版的深一點膚色在接縫檢查量到 11.5 的跳變；手腕發白是法線的問題，已用法線轉移解決）
@@ -423,7 +426,7 @@ def build_chochin(form=0):
     for sx, bone in ((-1, 'armL'), (1, 'armR')):
         build_arm(b, sx, bone, 'chochin', ROBE, SKIN, uv=cyl('robe'))
     # D109 第六版：衣身＋肩頭＋袖子＋袖袋融成一個網格（肩膀沒有接縫）；貼圖照僧衣的圓筒展開
-    fuse.fuse(b, {'robe', 'shoulder', 'sleeve', 'sode'}, 'robebody', voxel=0.007, smooth=(0.5, 10), tris=FUSE_TRIS['chochin'],
+    fuse.fuse(b, {'robe', 'shoulder', 'sleeve', 'sode'}, 'robebody', voxel=0.007, tris=FUSE_TRIS['chochin'],
               uv=('cyl', lambda u, v: rect_uv(CA['robe'], u, v), 0.2, 0.64),
               **fuse_bands('chochin'))
     # ── 頭（第四版，使用者：「五官正確的位置」「瀏海跟後面頭髮分離」）──
@@ -635,7 +638,7 @@ K_CUC = '#4f9a3c'  # 胡瓜（河童的好物）
 K_GOLD = '#e8bd4a'  # 化身的金色（殼緣、盤緣）
 K_EYE_X, K_EYE_W = 0.168, 0.155  # D109 第五版：河童兩眼再拉開、眼睛大一點（眼距／眼寬 1.17，五官稽核 0.70～1.25）；paint_atlas 的大黑豆眼用同一個比例
 K_DISC = (0.58, -0.14, 0.5)  # 浮在右手上方外側的水盤（D109：手臂改從胸口上緣垂下，跟著往下、往外移開不碰手臂）
-KAPPA_SPEC = {'mouth_proud': 0.075, 'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第二批：改前 9236／9574／11014（暫定上限 12000）
+KAPPA_SPEC = {'mouth_proud': 0.09, 'head': ['head'], 'hair': ['hair', 'dish'], 'eyes': ['eye'], 'mouth': ['beak'], 'loose_ok': ['disc', 'ring'], 'max_tris': PLAYER_MAX_TRIS}  # 階段 C 第二批：改前 9236／9574／11014（暫定上限 12000）
 
 
 def kappa_hairline(x, y):
@@ -705,7 +708,7 @@ def build_kappa(form=0):
         if sx < 0:  # 左手握著一根胡瓜（河童的好物；握在手裡、從拳頭上下露出來）——第六版加長加粗：拳頭變大後只露一小截（主 session），現在露出一半以上
             b.cone('cucumber', 0.045, 0.036, 0.44, (hand.x - 0.01, hand.y - 0.015, hand.z + 0.03), K_CUC, bone, rot=(-0.25, 0, -0.15), seg=10)
     # D109 第六版：軀幹＋脖子＋肩頭＋手臂＋連指手套融成一個網格；肚子的白圈仍是貼在表面的一片（邊緣平滑）
-    fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, smooth=(0.5, 12), tris=FUSE_TRIS['kappa'],
+    fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, tris=FUSE_TRIS['kappa'],
               pin={'palm'}, **fuse_bands('kappa'))
     # 腳：短腿＋黃色的蹼
     for sx, bone in ((-1, 'legL'), (1, 'legR')):
@@ -720,7 +723,9 @@ def build_kappa(form=0):
         decal(b, 'eye', sx * K_EYE_X, 0.9, K_EYE_W, EYE_H, CA['eyeR' if sx > 0 else 'eyeL'], lift=0.002, n=(4, 4))  # D109：兩眼拉開（0.14 → 0.154 → 0.168）、眼睛大一點
         decal(b, 'blush', sx * 0.27, 0.765, 0.12, 0.08, CA['blush'], lift=0.001, n=(3, 3))
     bz = 0.725
-    b.sphere('beak', 0.1, (0, head_y(0, bz) + 0.035 - 0.004, bz), (K_BEAK, '#f0a020'), 'head', scale=(1.15, 1.17, 0.43), seg=14, rings=9)  # D109 第五版：鳥喙看得出變長——露出臉 5.9 → 7.3 公分（河童的嘴上限 7.5，docs/29 第 2 節：使用者 2026-12-08 要求）、稍微收窄（寬 1.25 → 1.15）讓長度讀得出來
+    # D109 第六版（主 session：「鳥喙正面看不出變長」）：鳥喙加厚（0.43 → 0.58）、尖端往下垂 14°（正面看是一塊又高又圓的黃色，
+    # 側面看是往前下方伸的鴨嘴）、再往前 1.2 公分（露出臉 7.3 → 約 8.5 公分；上限放到 9 公分，docs/29 第 2 節）
+    b.sphere('beak', 0.1, (0, head_y(0, bz) + 0.037 - 0.004, bz - 0.006), (K_BEAK, '#f0a020'), 'head', scale=(1.15, 1.17, 0.58), rot=(math.radians(14), 0, 0), seg=14, rings=9)  # D109 第五版：鳥喙看得出變長——露出臉 5.9 → 7.3 公分（河童的嘴上限 7.5，docs/29 第 2 節：使用者 2026-12-08 要求）、稍微收窄（寬 1.25 → 1.15）讓長度讀得出來
     # 頭頂的盤子（白色淺盤）：邊緣壓在頭髮上，裡面的水是另一個會發光的網格
     DZ = HC_Z + HR * HS[2] * 0.9
     b.lathe('dish', [(0.0, -0.05), (0.2, -0.05), (0.235, 0.0), (0.24, 0.035), (0.2, 0.045), (0.17, 0.02), (0.0, 0.01)], (0, 0, DZ), K_DISH, 'head', seg=24)
@@ -838,7 +843,7 @@ def build_oni(form=0):
             tw, wr = ARMS['oni']['tube'][-1]
             b.torus('bangle', wr + 0.01, 0.02, tuple(sh + dr * (tw - 0.035)), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=10, tube=4)
     # D109 第六版：軀幹＋胸＋脖子＋肩頭＋手臂＋連指手套融成一個網格（體素 7 公釐 → 平滑 → 減面），肩膀的骨頭權重有 5 公分左右的漸變帶
-    fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, smooth=(0.5, 12), tris=FUSE_TRIS['oni'],
+    fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, tris=FUSE_TRIS['oni'],
               pin={'palm'}, **fuse_bands('oni'))
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
     # 扛在右肩、往後斜（側面看在頭的後面，不會擋到臉：轉檯圖第 3 格抓到的）；D109：握在下垂的右手裡，往上經過肩膀外側、靠到肩後

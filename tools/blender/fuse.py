@@ -32,7 +32,66 @@ def _apply(ob, mod):
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
-def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0):
+def _selfx(me):
+    """網格自己互穿的三角形對數（不相鄰的）"""
+    me.calc_loop_triangles()
+    P = [v.co for v in me.vertices]
+    T = [tuple(t.vertices) for t in me.loop_triangles]
+    bvh = BVHTree.FromPolygons(P, T, all_triangles=True)
+    return sum(1 for a, b in bvh.overlap(bvh) if a < b and not set(T[a]) & set(T[b]))
+
+
+def _mirror(me):
+    """左右對稱：只留右半（x ≥ 0），切口上的點貼齊 x = 0，再鏡像過去（MIRROR 修改器在 _quad 裡套）"""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_inner=True)
+    for v in bm.verts:
+        if abs(v.co.x) < 1e-4:
+            v.co.x = 0.0
+    bm.to_mesh(me)
+    bm.free()
+
+
+def _quad(dup, tris, voxel):
+    """規則的四邊形重拓撲（QuadriFlow）＋左右鏡像。減面（collapse）留下的三角形大小方向亂，
+    卡通光照（3 階）的明暗交界沿著三角形走成鋸齒色塊；QuadriFlow 的四邊形整齊，交界是順的。
+    QuadriFlow 偶爾會在窄縫（腋下、手腕）做出互穿的面：換體素大小／種子重做，都不行就回傳 False（改用減面）。"""
+    keep = dup.data.copy()
+    for seed in (0, 1, 2):
+        for vs in (voxel, voxel * 1.2, voxel * 1.4, voxel * 1.7):
+            dup.data = keep.copy()
+            bpy.ops.object.select_all(action='DESELECT')
+            dup.select_set(True)
+            bpy.context.view_layer.objects.active = dup
+            # QuadriFlow 不收 7 公釐體素＋平滑後的網格（拓撲檢查都過：封閉、方向一致、虧格 0，原因沒查到）；
+            # 平滑之後再做一次粗一點的體素重建就收（有時要再粗一點，所以從 voxel 往上試）
+            m = dup.modifiers.new('rv', 'REMESH')
+            m.mode = 'VOXEL'
+            m.voxel_size = vs
+            m.adaptivity = 0.0
+            _apply(dup, m)
+            r = bpy.ops.object.quadriflow_remesh(target_faces=int(tris / 2), use_mesh_symmetry=False, use_preserve_sharp=False,
+                                                 use_preserve_boundary=False, smooth_normals=False, mode='FACES', seed=seed)
+            if 'FINISHED' not in r:
+                continue
+            _mirror(dup.data)
+            m = dup.modifiers.new('mi', 'MIRROR')
+            m.use_axis[0] = True
+            m.use_clip = True
+            m.use_mirror_merge = True
+            m.merge_threshold = 1e-4
+            _apply(dup, m)
+            x = _selfx(dup.data)
+            if x == 0:
+                return True
+            print(f'   （QuadriFlow 體素 {vs * 1000:.0f} 公釐、種子 {seed}：{x} 對三角形互穿，換一組）')
+    dup.data = keep
+    print('   （QuadriFlow 都不收，改用減面）')
+    return False
+
+
+def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, quad=True, quad_voxel=0.01):
     """b：Builder；names：要融成一塊的零件名（base name）；回傳新物件（已放回 b.parts，原零件刪掉）。
     uv(co) → (u, v)：新網格的貼圖座標（None ＝ 用 b.atlas_white）。
     bands：[(骨頭A, 骨頭B, 中心 Vector, 半徑)]：中心半徑內的頂點，A／B 兩根骨頭的權重沿網格擴散 band_iters 次（漸變帶）。
@@ -88,7 +147,23 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
         m.use_volume_preserve = True
         m.use_normalized = True
         _apply(dup, m)
+    # 減面前留一份高解析的平滑網格：減面後的法線從它抄（大三角形上的法線內插在卡通光照的明暗階上會切出多邊形）
+    hi = dup.copy()
+    hi.data = dup.data.copy()
+    bpy.context.scene.collection.objects.link(hi)
+    for p in hi.data.polygons:
+        p.use_smooth = True
+    if nrm_smooth:
+        # 法線來源再多平滑幾十次：體素重建留下的細小波紋（幾公釐）會被卡通光照的明暗階放大成一塊塊的斑；只影響明暗，不改外形
+        m = hi.modifiers.new('ns', 'LAPLACIANSMOOTH')
+        m.lambda_factor = 0.5
+        m.iterations = nrm_smooth
+        m.use_volume_preserve = True
+        m.use_normalized = True
+        _apply(hi, m)
     nt = sum(len(p.vertices) - 2 for p in dup.data.polygons)
+    if quad and nt > tris and _quad(dup, tris, quad_voxel):
+        nt = sum(len(p.vertices) - 2 for p in dup.data.polygons)
     if nt > tris:
         m = dup.modifiers.new('dc', 'DECIMATE')
         m.decimate_type = 'COLLAPSE'
@@ -99,8 +174,8 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
         _apply(dup, m)
         # 減面後再輕輕鬆弛：減面留下的細長三角形攤開，平滑著色才看不出稜角
         m = dup.modifiers.new('rx', 'LAPLACIANSMOOTH')
-        m.lambda_factor = 0.3
-        m.iterations = 4
+        m.lambda_factor = relax[0]
+        m.iterations = relax[1]
         m.use_volume_preserve = True
         m.use_normalized = True
         _apply(dup, m)
@@ -222,15 +297,53 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
                 layer.data[li].uv = rectf(u, 1 - (co.z - zlo) / max(zhi - zlo, 1e-6))
     else:
         for li, lp in enumerate(me.loops):
-            layer.data[li].uv = uv(pos[lp.vertex_index]) if uv else b.atlas_white
+            layer.data[li].uv = uv(pos[lp.vertex_index]) if uv else (b.atlas_white or (0.5, 0.5))
     for p in me.polygons:
         p.use_smooth = True
     # 法線：照角度加權（面積加權在減面後大小不一的三角形上反而看得到一塊一塊）
-    m = dup.modifiers.new('wn', 'WEIGHTED_NORMAL')
-    m.mode = 'CORNER_ANGLE'
-    m.keep_sharp = False
-    m.weight = 50
-    _apply(dup, m)
+    if nrm_blur:
+        # 法線：每個頂點取空間裡附近頂點法線的高斯平均（σ ＝ nrm_blur 公尺；方向差超過 90° 的不算，手掌和肚子不會互相影響）。
+        # 遊戲的卡通光照只有 3 階：大片表面落在明暗交界附近時，幾度的法線波動（體素重建的細紋）就會切出不規則的斑
+        me = dup.data
+        V = np.array([tuple(v.co) for v in me.vertices])
+        N0 = np.array([tuple(v.normal) for v in me.vertices])
+        kd = KDTree(len(V))
+        for i, p in enumerate(V):
+            kd.insert(p, i)
+        kd.balance()
+        N1 = np.zeros_like(N0)
+        for i in range(len(V)):
+            hits = kd.find_range(V[i], 3 * nrm_blur)
+            idx = np.array([h[1] for h in hits])
+            d = np.array([h[2] for h in hits])
+            w = np.exp(-0.5 * (d / nrm_blur) ** 2) * (N0[idx] @ N0[i] > 0)
+            N1[i] = (N0[idx] * w[:, None]).sum(0)
+        N1 /= np.maximum(np.linalg.norm(N1, axis=1, keepdims=True), 1e-9)
+        me.normals_split_custom_set_from_vertices([tuple(n) for n in N1])
+    elif nrm_from_hi:
+        m = dup.modifiers.new('dt', 'DATA_TRANSFER')
+        m.object = hi
+        m.use_loop_data = True
+        m.data_types_loops = {'CUSTOM_NORMAL'}
+        m.loop_mapping = 'POLYINTERP_NEAREST'
+        _apply(dup, m)
+    else:
+        m = dup.modifiers.new('wn', 'WEIGHTED_NORMAL')
+        m.mode = 'CORNER_ANGLE'
+        m.keep_sharp = False
+        m.weight = 50
+        _apply(dup, m)
+    bpy.data.objects.remove(hi, do_unlink=True)
+    import os
+    if os.environ.get('FDEBUG'):
+        me = dup.data
+        vn = np.zeros((len(me.vertices), 3))
+        for li, lp in enumerate(me.loops):
+            vn[lp.vertex_index] += np.array(me.corner_normals[li].vector)
+        vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-9)
+        E = np.array([e.vertices[:] for e in me.edges])
+        d = np.degrees(np.arccos(np.clip((vn[E[:, 0]] * vn[E[:, 1]]).sum(1), -1, 1)))
+        print('FDEBUG', name, me.has_custom_normals, len(me.vertices), 'edge normal dev mean %.1f p90 %.1f max %.1f' % (d.mean(), np.percentile(d, 90), d.max()))
     bpy.data.objects.remove(src, do_unlink=True)
     b.parts.append(dup)
     return dup
