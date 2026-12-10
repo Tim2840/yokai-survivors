@@ -91,7 +91,7 @@ def _quad(dup, tris, voxel):
     return False
 
 
-def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, quad=True, quad_voxel=0.01):
+def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, nrm_src=0.05, quad=True, quad_voxel=0.01):
     """b：Builder；names：要融成一塊的零件名（base name）；回傳新物件（已放回 b.parts，原零件刪掉）。
     uv(co) → (u, v)：新網格的貼圖座標（None ＝ 用 b.atlas_white）。
     bands：[(骨頭A, 骨頭B, 中心 Vector, 半徑)]：中心半徑內的頂點，A／B 兩根骨頭的權重沿網格擴散 band_iters 次（漸變帶）。
@@ -319,6 +319,36 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
             w = np.exp(-0.5 * (d / nrm_blur) ** 2) * (N0[idx] @ N0[i] > 0)
             N1[i] = (N0[idx] * w[:, None]).sum(0)
         N1 /= np.maximum(np.linalg.norm(N1, axis=1, keepdims=True), 1e-9)
+        if nrm_src:
+            # 離交界遠的地方：法線抄「原始平滑零件」（球、旋轉體，法線是解析的、絕對順）——卡通光照的明暗交界和第五版一樣是順的曲線；
+            # 交界（最近的來源零件不同的地方）nrm_src 公尺內漸漸改用上面的空間平均（兩個零件的法線在那裡本來就不連續）
+            from mathutils.interpolate import poly_3d_calc
+            SN = [v.normal.copy() for v in sme.vertices]
+            code = np.array([s_src[n] for n in near])
+            E1 = np.array([e.vertices[:] for e in me.edges])
+            jv = np.unique(E1[code[E1[:, 0]] != code[E1[:, 1]]].ravel())
+            if len(jv):
+                kj = KDTree(len(jv))
+                for k, i in enumerate(jv):
+                    kj.insert(V[i], k)
+                kj.balance()
+                dj = np.array([kj.find(V[i])[2] for i in range(len(V))])
+            else:
+                dj = np.full(len(V), 1e9)
+            x = np.clip(dj / nrm_src, 0, 1)
+            wsrc = x * x * (3 - 2 * x)
+            N2 = np.zeros_like(N1)
+            for i in range(len(V)):
+                loc, _, fi, _ = s_tree.find_nearest(Vector(V[i]))
+                vs = s_polys[fi]
+                wts = poly_3d_calc([s_pos[k] for k in vs], loc)
+                n = sum((SN[k] * w for k, w in zip(vs, wts)), Vector())
+                if n.length < 1e-9 or n.dot(Vector(N0[i])) < 0.3:  # 抄到裡面的面（藏在別的零件裡）就不抄
+                    wsrc[i] = 0.0
+                    continue
+                N2[i] = tuple(n.normalized())
+            N1 = wsrc[:, None] * N2 + (1 - wsrc[:, None]) * N1
+            N1 /= np.maximum(np.linalg.norm(N1, axis=1, keepdims=True), 1e-9)
         me.normals_split_custom_set_from_vertices([tuple(n) for n in N1])
     elif nrm_from_hi:
         m = dup.modifiers.new('dt', 'DATA_TRANSFER')

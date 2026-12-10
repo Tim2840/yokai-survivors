@@ -194,10 +194,6 @@ def joint_spec(torso, cap, upper, wrist, palm, legs, head=('head',), seam_torso=
 
 
 # 暫不擋匯出的模型（寫原因）：照樣量、印紅字。只准是空的——tests/unit/jointsAudit.test.ts 守著
-JOINTS_PENDING = {}  # D109 三隻都改完（2026-12-07），清空；只准維持空的
-CHOCHIN_JOINTS = joint_spec(['robe'], ['shoulder'], [], ['wrist'], ['palm', 'thumb'], ['tabi'], cloth=['sleeve', 'sode', 'cuff'], hang_max=45.0)  # D109 第五版：寬袖是配件（量穿入，不量手臂外輪廓）
-KAPPA_JOINTS = joint_spec(['torso', 'shell'], ['shoulder'], ['arm'], [], ['palm', 'thumb'], ['leg'])
-ONI_JOINTS = joint_spec(['torso', 'chest', 'cloth'], ['shoulder'], ['arm'], [], ['palm', 'thumb'], ['leg'])
 CHOCHIN_SPEC = {'hat': {'hat': ['hat'], 'hair': ['hair'], 'ears': ['ear']}, 'head': ['head'], 'hair': ['hair'], 'eyes': ['eye'], 'mouth': ['mouth'], 'loose_ok': ['halo', 'haloflame', 'minilamp', 'minicap'], 'max_tris': PLAYER_MAX_TRIS}
 
 
@@ -232,9 +228,9 @@ ARMS = {
     # 整條縮短約 16%（轉軸 → 手掌中心 0.234 → 0.196）、肩點降到脖子以下（0.45）、往外再拉寬；手掌跟著放大（手腕／手掌 ≈ 0.82）
     'oni': {'sh': (0.385, -0.01, 0.45), 'hang': 37.5, 'fwd': 0.1, 'cap': (0.07, 0.14, 0.15), 'cap_in': 0.06,
             'root': [(-0.09, 0.006), (-0.086, 0.045), (-0.078, 0.075), (-0.066, 0.1), (-0.052, 0.118), (-0.036, 0.132), (-0.018, 0.141), (-0.004, 0.145)],
-            'tube': [(0.015, 0.136), (0.035, 0.124), (0.05, 0.11), (0.064, 0.094), (0.077, 0.078), (0.09, 0.064), (0.13, 0.058)],
+            'tube': [(0.015, 0.136), (0.035, 0.124), (0.05, 0.11), (0.064, 0.096), (0.077, 0.082), (0.09, 0.07), (0.13, 0.062)],
             'tip': [(0.15, 0.06), (0.165, 0.04), (0.175, 0.006)], 'palm_start': 0.09,
-            'palm': 0.1, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (20, 14), 'mitten': (1.0, 0.92, 1.18)},
+            'palm': 0.105, 'seg': 16, 'cap_seg': (14, 8), 'palm_seg': (20, 14), 'mitten': (1.0, 0.92, 1.18)},
 }
 FUSED_NAMES = {'body', 'robebody'}
 
