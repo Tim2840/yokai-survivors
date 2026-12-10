@@ -359,8 +359,12 @@ def export_ids(ob, arm, path, others=()):
         return
     col = ob.data.color_attributes['Color']
     pal = {0: (0, 0, 0, 1), 1: (1, 0, 0, 1), 2: (0, 1, 0, 1), 3: (0, 0, 1, 1)}
-    for li, loop in enumerate(ob.data.loops):
-        col.data[li].color = pal[cls[loop.vertex_index]]
+    # 每個面只塗一種分類（頂點多數決）：頂點色在頂點之間會內插，一體網格的交界在面中間，漸層的那圈取不到「同一塊」的點
+    from collections import Counter
+    for poly in ob.data.polygons:
+        c = Counter(cls[ob.data.loops[li].vertex_index] for li in poly.loop_indices).most_common(1)[0][0]
+        for li in poly.loop_indices:
+            col.data[li].color = pal[c]
     for o in others:  # 發光的配件（化身二的腰帶、鼓環…）：黑色，照樣擋住後面的東西（不然算圖和分類圖對不上）
         if o is None or 'Color' not in o.data.color_attributes:
             continue
@@ -615,27 +619,38 @@ def audit_fused(ob, arm, spec, names):
 
 
 def classify_fused(ob, arm, spec, names):
-    """接縫檢查的零件分類（一體網格）：照主要權重的骨頭與沿手臂的位置——軀幹（一體網格、身體骨頭）＝1、
-    手臂（手臂骨頭、手掌開始處之前）＝2、手掌（之後）＝3、其他＝0"""
+    """接縫檢查的零件分類（一體網格）：照每個頂點融合前最近的來源零件（fsrc）——軀幹＝1、肩頭與手臂＝2、手掌＝3、
+    配件（提燈小僧的袖子、袖袋：和衣身同一塊布）與其他＝0。不能照「權重最大的骨頭」分：肩膀的漸變帶讓上臂大半歸身體骨頭。
+    另外的手（hand_parts：提燈小僧從袖口伸出來的手）：手掌開始處之前＝2（手腕）、之後＝3"""
+    import fuse as _fz
     me = ob.data
     mw = ob.matrix_world
     pname = [names[d.value] for d in me.attributes[ATTR].data]
-    dom = _dominant(ob)
+    fs = me.attributes.get('fsrc')
+    fsrc = [_fz.SRC[d.value] for d in fs.data] if fs else pname
     fused, hands = set(spec['fused']), set(spec.get('hand_parts', []))
-    geo = {}
+    hand_src = set(spec.get('hand_src', ('palm',)))
+    seam_arm = (set(spec.get('seam_arm', spec.get('arm_src', ('arm', 'palm')))) | {'shoulder'}) - hand_src  # 肩頭算手臂（同零件版）
+    cloth = set(spec.get('seam_cloth', ()))
+    geo = []
     for j in spec['arms']:
         piv = arm.matrix_world @ arm.data.bones[j['bone']].head_local
-        geo[j['bone']] = (piv, (Vector(j['palm_center']) - piv).normalized(), j['palm_start'])
+        geo.append((piv, (Vector(j['palm_center']) - piv).normalized(), j['palm_start']))
     out = []
     for i, v in enumerate(me.vertices):
-        nm, b = pname[i], dom[i][0]
-        if nm in fused and b not in geo:
-            out.append(1)
-        elif (nm in fused or nm in hands) and b in geo:
-            piv, ax, ps = geo[b]
-            out.append(3 if ((mw @ v.co) - piv).dot(ax) >= ps else 2)
-        else:
+        nm, src = pname[i], fsrc[i]
+        if nm in hands:
+            p = mw @ v.co
+            piv, ax, ps = min(geo, key=lambda g: (p - g[0]).length)
+            out.append(3 if (p - piv).dot(ax) >= ps else 2)
+        elif nm not in fused or src in cloth:
             out.append(0)
+        elif src in hand_src:
+            out.append(3)
+        elif src in seam_arm:
+            out.append(2)
+        else:
+            out.append(1)
     return out
 
 
