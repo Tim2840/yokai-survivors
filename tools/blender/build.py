@@ -360,7 +360,7 @@ def shoulder_hull(b, key, torso_names, skin):
         b.mesh_from_bmesh('slope', bm, skin, 'body')
 
 
-def wrist_normals(b, key, body, reach=2.0):
+def wrist_normals(b, key, body, reach=3.0):
     """第七版：手是另外的零件，手掌靠手腕那一圈（離手腕 reach × 手掌半徑內，漸變）抄一體網格手臂的法線——
     不然卡通光照的明暗階剛好落在手腕：手掌頂部朝上比較亮、手臂朝外比較暗（接縫檢查量到 20）"""
     A = ARMS[key]
