@@ -31,7 +31,7 @@ root.traverse((o) => {
   const p = { vertexColors: true, roughness: 0.8 };
   if (o.name.startsWith('Glow') || o.parent?.name.startsWith('Glow')) Object.assign(p, { emissive: '#ffb35c', emissiveIntensity: 1.2 });
   else if (map) Object.assign(p, { map, ...(emap ? { emissiveMap: emap, emissive: '#ffffff', emissiveIntensity: 2.3 } : {}) });
-  o.material = lit(p);
+  o.material = q.get('nrm') ? new THREE.MeshNormalMaterial() : lit(p);  // ?nrm=1：看法線（除錯表面凹凸用）
   o.frustumCulled = false;
 });
 scene.add(root);
@@ -138,5 +138,6 @@ window.__seam = (bone, yawDeg, pitchDeg, dist, clip, t, off = 3, maxDz = 0.03) =
   const st = (v) => { if (!v.length) return { n: 0, mean: 0, p90: 0 }; const s2 = [...v].sort((p, q2) => p - q2); return { n: v.length, mean: v.reduce((p, q2) => p + q2, 0) / v.length, p90: s2[Math.floor(0.9 * (s2.length - 1))] }; };
   return { shoulder: { ...st(out.shoulder), raw: out.shoulder, ref: out.refShoulder }, wrist: { ...st(out.wrist), raw: out.wrist, ref: out.refWrist } };
 };
+window.__dbg = { THREE, root, scene, cam, renderer };  // 除錯用（換材質比對）
 window.__ready = true;
 </script></body></html>

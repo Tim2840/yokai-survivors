@@ -1,19 +1,41 @@
 import * as THREE from 'three';
 import { currentLook } from '../data/look';
 
-/** 卡通著色的色階貼圖（steps 階，最近點取樣）：最暗那一階 = look.rampMin（不要黑塊），最亮 1 */
+/**
+ * 卡通著色的色階貼圖（steps 階）：最暗那一階 = look.rampMin（不要黑塊），最亮 1。
+ * look.rampSoft = 0：每階一格、最近點取樣（硬分階）；> 0：256 格、線性取樣，兩階交界做 ±rampSoft 的 smoothstep
+ * （D109 第六版：一體網格的三角形大小不一，硬分階的明暗交界會沿著三角形走成折線色塊）
+ */
 const rampCache = new Map<number, THREE.DataTexture>();
 export function toonRamp(steps: number): THREE.DataTexture {
   let t = rampCache.get(steps);
   if (t) return t;
-  const data = new Uint8Array(steps * 4);
-  for (let i = 0; i < steps; i++) {
-    const lo = currentLook().rampMin;
-    const v = Math.round((lo + ((1 - lo) * i) / Math.max(1, steps - 1)) * 255);
-    data.set([v, v, v, 255], i * 4);
+  const { rampMin: lo, rampSoft: soft } = currentLook();
+  const level = (i: number) => lo + ((1 - lo) * i) / Math.max(1, steps - 1);
+  if (soft > 0) {
+    const N = 256;
+    const data = new Uint8Array(N * 4);
+    for (let x = 0; x < N; x++) {
+      const u = (x + 0.5) / N;
+      let v = level(0);
+      for (let k = 1; k < steps; k++) {
+        const e = Math.min(1, Math.max(0, (u - (k / steps - soft)) / (2 * soft)));
+        v += (level(k) - level(k - 1)) * e * e * (3 - 2 * e);
+      }
+      const c = Math.round(v * 255);
+      data.set([c, c, c, 255], x * 4);
+    }
+    t = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+  } else {
+    const data = new Uint8Array(steps * 4);
+    for (let i = 0; i < steps; i++) {
+      const v = Math.round(level(i) * 255);
+      data.set([v, v, v, 255], i * 4);
+    }
+    t = new THREE.DataTexture(data, steps, 1, THREE.RGBAFormat);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
   }
-  t = new THREE.DataTexture(data, steps, 1, THREE.RGBAFormat);
-  t.minFilter = t.magFilter = THREE.NearestFilter;
   t.generateMipmaps = false;
   t.needsUpdate = true;
   rampCache.set(steps, t);

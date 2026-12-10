@@ -608,10 +608,10 @@ def paint(out_dir, char='chochin'):
     out.mkdir(parents=True, exist_ok=True)
     atlas = Image.new('RGBA', (SIZE, SIZE), (255, 255, 255, 255))
     if st.get('eye') == 'bean':
-        # 河童（D108）：圓圓的大黑豆眼（深色瞳＋一大一小白高光，不畫睫毛與虹彩漸層）；貼片 0.145×0.235 → 高／寬 1.62，貼上去是正圓
+        # 河童（D108）：圓圓的大黑豆眼（深色瞳＋一大一小白高光，不畫睫毛與虹彩漸層）；貼片 0.155×0.235（build.py 的 K_EYE_W）→ 貼上去是正圓
         ew, eh = R['eyeL'][2:]
-        cells = [('eyeL', big_eye(canvas(ew, eh, st['skin']), ew, eh, 0.235 / 0.145, True, brow=False, cy_t=0.55)),
-                 ('eyeR', big_eye(canvas(ew, eh, st['skin']), ew, eh, 0.235 / 0.145, False, brow=False, cy_t=0.55)), ('blush', paint_blush(st))]
+        cells = [('eyeL', big_eye(canvas(ew, eh, st['skin']), ew, eh, 0.235 / 0.155, True, brow=False, cy_t=0.55)),
+                 ('eyeR', big_eye(canvas(ew, eh, st['skin']), ew, eh, 0.235 / 0.155, False, brow=False, cy_t=0.55)), ('blush', paint_blush(st))]
     elif st.get('eye') == 'fierce':
         cells = [('eyeL', paint_eye_fierce(True, st)), ('eyeR', paint_eye_fierce(False, st)), ('blush', paint_blush(st))]
     else:

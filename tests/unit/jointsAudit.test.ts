@@ -2,23 +2,46 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 /**
- * 關節稽核・零件版（docs/29 4e，D109）：tools/blender/build.py 的 JOINTS_PENDING 是「還沒改手臂、暫不擋匯出」的模型清單。
- * D109（2026-12-07）三隻都改完，清單清空、只准維持空的。另外守著三隻玩家角色都在匯出前跑關節稽核。
+ * 關節稽核（docs/29 4e）。D109 第六版（2026-12-10）起三隻玩家角色的軀幹＋手臂（提燈小僧：衣身＋袖子）是一體網格（tools/blender/fuse.py），
+ * 稽核換成一體網格版 joints.run_fused（截面連續、擺手 ±45° 不自交、蒙皮後不破面）；零件版 joints.run 只留在自我測試裡當「舊做法要被抓到」的對照。
+ * 這裡守著：三隻都融合、都跑一體網格版稽核且會擋匯出、自我測試證明零件拼接會被抓到、接縫檢查照跑。
  */
 const build = readFileSync('tools/blender/build.py', 'utf8');
+const selftest = readFileSync('tools/blender/audit_selftest.py', 'utf8');
+const joints = readFileSync('tools/blender/joints.py', 'utf8');
 
 describe('關節稽核', () => {
-  it('暫不擋匯出的清單是空的（D109 三隻都改完；只准維持空的）', () => {
-    expect(build).toMatch(/^JOINTS_PENDING = \{\}/m);
+  it('三隻玩家角色的軀幹與手臂都融成一個網格（fuse.fuse）', () => {
+    for (const [key, name] of [['chochin', 'robebody'], ['kappa', 'body'], ['oni', 'body']]) {
+      expect(build).toMatch(new RegExp(`fuse\\.fuse\\(b, \\{[^}]*\\}, '${name}'[^\\n]*FUSE_TRIS\\['${key}'\\]`));
+    }
   });
-  it('提燈小僧的關節稽核會擋匯出（沒有 pending）', () => {
-    expect(build).toMatch(/joints\.run\(body, arm, CHOCHIN_JOINTS, names, '提燈小僧'.*pending=None\)/);
-  });
-  it('三隻玩家角色都在匯出前跑關節稽核，合併前先記零件編號', () => {
-    for (const [spec, label] of [['CHOCHIN_JOINTS', '提燈小僧'], ['KAPPA_JOINTS', '河童'], ['ONI_JOINTS', '赤鬼']]) {
-      expect(build).toContain(`joints.run(body, arm, ${spec}, names, '${label}'`);
+  it('三隻都在匯出前跑一體網格版關節稽核（不准關掉擋匯出），合併前先記零件編號', () => {
+    for (const label of ['提燈小僧', '河童', '赤鬼']) {
+      const line = build.split('\n').find((l) => l.includes('joints.run_fused(body, arm, fused_spec(') && l.includes(`'${label}'`));
+      expect(line, label).toBeTruthy();
+      expect(line).not.toMatch(/strict\s*=\s*False/);
     }
     expect(build.match(/names = joints\.tag\(b\.parts\)/g)?.length).toBe(3);
+  });
+  it('預覽開關（JPREVIEW）只在建模時用，model:build 不帶', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(pkg.scripts['model:build']).not.toMatch(/JPREVIEW/);
+  });
+  it('一體網格版的門檻：相鄰截面 ≤ 20%、擺手 ±45°、面積比 0.3～3（只准變嚴）', () => {
+    const rules = joints.match(/FUSED_RULES = \{([^}]*)\}/)?.[1] ?? '';
+    expect(Number(rules.match(/'step': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.2);
+    expect(Number(rules.match(/'swing_deg': ([0-9.]+)/)?.[1])).toBeGreaterThanOrEqual(45);
+    const area = rules.match(/'area_ratio': \(([0-9.]+), ([0-9.]+)\)/);
+    expect(Number(area?.[1])).toBeGreaterThanOrEqual(0.3);
+    expect(Number(area?.[2])).toBeLessThanOrEqual(3);
+  });
+  it('自我測試：零件拼接（第五版做法）要被一體網格版稽核抓到、融合後要通過；model:build 先跑自我測試', () => {
+    expect(selftest).toContain('joints.audit_fused(*fused_body(True))');
+    expect(selftest).toContain('joints.audit_fused(*fused_body(False))');
+    expect(selftest).toContain('靜止時肩膀一帶就有');
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(pkg.scripts['model:build']).toMatch(/^python3 tools\/blender\/audit_selftest\.py/);
   });
   it('接縫檢查（docs/29 4e 第 7 項）：model:build 最後一步，三隻都在量的清單裡（只准變多）', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));

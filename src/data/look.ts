@@ -34,6 +34,8 @@ export interface LookDef {
   shadowStrength: number;
   /** 卡通著色最暗那一階的亮度（0～1）：太低背光面會變黑塊 */
   rampMin: number;
+  /** 卡通著色兩階之間的柔化帶半寬（0 = 硬分階；色階貼圖座標 0～1）。D109 第六版：角色是一體網格，硬分階的明暗交界會沿著三角形走成折線色塊；0.04 時折線看不到、仍然是分階 */
+  rampSoft: number;
   /** 邊緣光強度（0 = 沒有）：角色、樹、建物的側面輪廓亮一圈，做出立體感（只有卡通著色有） */
   rim: number;
   /** 描線的顏色（乘上去的；冷色的深藍紫，不是純黑） */
@@ -50,10 +52,10 @@ export interface LookDef {
 export const DEFAULT_LOOK = 'cel';
 
 export const LOOKS: Record<string, LookDef> = {
-  classic: { id: 'classic', toonSteps: 0, shadows: false, shadow: { extent: 24, size: 1024, sizeTouch: 1024, bias: -0.0005, normalBias: 0.05 }, pixelShort: 0, levels: 0, dither: 0, edge: 0, edgeFrom: 0.05, edgeTo: 0.1, tiltShift: 0, tiltFocus: 0.5, timeOfDay: false, contrast: 1.06, saturation: 1.1, vignette: 0.28, shadowStrength: 1, rampMin: 0.38, rim: 0, edgeTint: [0, 0, 0], bloom: { strength: 0.5, radius: 0.3, threshold: 1.05 } },
-  jrpg: { id: 'jrpg', toonSteps: 3, shadows: true, shadow: { extent: 24, size: 2048, sizeTouch: 1024, bias: -0.0005, normalBias: 0.06 }, pixelShort: 520, levels: 20, dither: 0.25, edge: 0.55, edgeFrom: 0.08, edgeTo: 0.2, tiltShift: 0, tiltFocus: 0.5, timeOfDay: true, contrast: 1.1, saturation: 1.15, vignette: 0.16, shadowStrength: 0.8, rampMin: 0.4, rim: 0.8, edgeTint: [0.32, 0.36, 0.55], bloom: { strength: 0.28, radius: 0.15, threshold: 1.9 } },
+  classic: { id: 'classic', toonSteps: 0, shadows: false, shadow: { extent: 24, size: 1024, sizeTouch: 1024, bias: -0.0005, normalBias: 0.05 }, pixelShort: 0, levels: 0, dither: 0, edge: 0, edgeFrom: 0.05, edgeTo: 0.1, tiltShift: 0, tiltFocus: 0.5, timeOfDay: false, contrast: 1.06, saturation: 1.1, vignette: 0.28, shadowStrength: 1, rampMin: 0.38, rampSoft: 0, rim: 0, edgeTint: [0, 0, 0], bloom: { strength: 0.5, radius: 0.3, threshold: 1.05 } },
+  jrpg: { id: 'jrpg', toonSteps: 3, shadows: true, shadow: { extent: 24, size: 2048, sizeTouch: 1024, bias: -0.0005, normalBias: 0.06 }, pixelShort: 520, levels: 20, dither: 0.25, edge: 0.55, edgeFrom: 0.08, edgeTo: 0.2, tiltShift: 0, tiltFocus: 0.5, timeOfDay: true, contrast: 1.1, saturation: 1.15, vignette: 0.16, shadowStrength: 0.8, rampMin: 0.4, rampSoft: 0, rim: 0.8, edgeTint: [0.32, 0.36, 0.55], bloom: { strength: 0.28, radius: 0.15, threshold: 1.9 } },
   /** 正式預設（D89）：乾淨、高飽和、暖色暗部的卡通渲染；不像素化（短邊 1100，手機以下就是原生解析度）、多重取樣抗鋸齒、描線偏暖 */
-  cel: { id: 'cel', toonSteps: 3, shadows: true, shadow: { extent: 24, size: 2048, sizeTouch: 1024, bias: -0.0005, normalBias: 0.06 }, pixelShort: 1100, levels: 0, dither: 0, edge: 0.7, edgeFrom: 0.08, edgeTo: 0.2, tiltShift: 0, tiltFocus: 0.5, timeOfDay: true, contrast: 1.06, saturation: 1.45, vignette: 0.06, shadowStrength: 0.8, rampMin: 0.62, rim: 0.8, edgeTint: [0.3, 0.16, 0.2], bloom: { strength: 0.28, radius: 0.15, threshold: 1.9 } },
+  cel: { id: 'cel', toonSteps: 3, shadows: true, shadow: { extent: 24, size: 2048, sizeTouch: 1024, bias: -0.0005, normalBias: 0.06 }, pixelShort: 1100, levels: 0, dither: 0, edge: 0.7, edgeFrom: 0.08, edgeTo: 0.2, tiltShift: 0, tiltFocus: 0.5, timeOfDay: true, contrast: 1.06, saturation: 1.45, vignette: 0.06, shadowStrength: 0.8, rampMin: 0.62, rampSoft: 0.04, rim: 0.8, edgeTint: [0.3, 0.16, 0.2], bloom: { strength: 0.28, radius: 0.15, threshold: 1.9 } },
 };
 
 /** 目前的畫面風格：網址 ?look= 優先（開發），其次打包時的 VITE_LOOK，都沒有就用 DEFAULT_LOOK */
