@@ -65,8 +65,12 @@ export async function run(browser) {
       }, 60);
 
       await step(`${vp.name} 升級選卡：技法卡是赤鬼的；沒有多重、碎裂、穿透`, async () => {
-        await clearPicks(page);
-        await page.evaluate(() => window.__game.techNext());
+        // 先清掉選卡再要求下一張出技法卡；清完到 techNext 之間若又生出一張（前一步剩下的村民被打倒），那張不含技法卡 → 再清一次
+        for (let i = 0; i < 6; i++) {
+          await clearPicks(page);
+          await page.evaluate(() => window.__game.techNext());
+          if (!(await page.evaluate(() => window.__game.screens)).includes('levelup')) break;
+        }
         for (let g = 0; g < 60 && !(await page.evaluate(() => window.__game.screens)).includes('levelup'); g++) await page.evaluate(() => window.__game.addXp(10));
         const cs = await page.evaluate(() => [...document.querySelectorAll('.overlay[data-screen="levelup"] .card')].map((c) => ({ id: c.dataset.card, t: c.innerText.replace(/\s+/g, ' ') })));
         const tech = cs.find((c) => c.id.startsWith('tech:'));
