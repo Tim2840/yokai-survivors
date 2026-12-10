@@ -217,9 +217,9 @@ ARMS = {
                 'root': [(-0.058, 0.005), (-0.04, 0.058), (-0.01, 0.078)],
                 'tube': [(0.03, 0.072), (0.08, 0.078), (0.12, 0.088), (0.155, 0.098), (0.18, 0.103), (0.19, 0.095), (0.192, 0.06)],
                 'sleeve': 0.186, 'cuff_r': 0.1, 'sleeve_bag': {'at': 0.12, 'drop': 0.14, 'out': 0.05, 'r': (0.05, 0.1, 0.13), 'seg': (14, 10)},
-                'hand': [(0.15, 0.04), (0.2, 0.042), (0.215, 0.047), (0.235, 0.056), (0.26, 0.06), (0.285, 0.056), (0.302, 0.042), (0.312, 0.022), (0.316, 0.004)],
-                'hand_center': 0.26, 'hand_seg': 16, 'palm': 0.06, 'palm_start': 0.215,
-                'seg': 16, 'cap_seg': (10, 8), 'cuff_seg': 12},
+                'hand': [(0.15, 0.04), (0.2, 0.042), (0.209, 0.046), (0.215, 0.048), (0.235, 0.056), (0.26, 0.06), (0.285, 0.056), (0.302, 0.042), (0.312, 0.022), (0.316, 0.004)],
+                'hand_center': 0.26, 'hand_seg': 12, 'palm': 0.06, 'palm_start': 0.215,
+                'seg': 16, 'cap_seg': (10, 8), 'cuff_seg': 10},
     # D109 第五版（同赤鬼）：上臂根部半徑約軀幹半徑的 36%（0.117 ÷ 0.3255）、轉軸 → 手掌中心 0.213 → 0.173（短 19%）、肩點 0.45、手掌放大
     'kappa': {'sh': (0.33, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.12, 'cap': (0.065, 0.12, 0.13), 'cap_in': 0.055,
               'root': [(-0.075, 0.005), (-0.072, 0.037), (-0.065, 0.061), (-0.055, 0.081), (-0.043, 0.096), (-0.03, 0.107), (-0.015, 0.114), (-0.003, 0.117)],
@@ -239,20 +239,20 @@ ARMS = {
 FUSED_NAMES = {'body', 'robebody'}
 
 
-def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_hands=False):
+def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_hands=False, arm_src=('arm', 'palm')):
     """一體網格版關節稽核的規格（joints.run_fused）"""
     arms = []
     for n, bone, sx in (('左肩', 'armL', -1), ('右肩', 'armR', 1)):
         sh, dr = arm_dir(sx, key)
         A = ARMS[key]
         arms.append({'name': n, 'bone': bone, 'palm_center': tuple(sh + dr * palm_at(key)), 'palm_start': A['palm_start'], 'hang_max': hang_max})
-    return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arms': arms,
+    return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arm_src': list(arm_src), 'arms': arms,
             'head_bottom': HC_Z - HR * HS[2], 'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}  # fuse.fuse() 產生的一體網格的零件名
-FUSE_TRIS = {'oni': 3000, 'kappa': 2700, 'chochin': 2600}  # 一體網格減面後的三角形預算（D109 第六版）
+FUSE_TRIS = {'oni': 3000, 'kappa': 2700, 'chochin': 1700}  # 一體網格減面後的三角形預算（D109 第六版）
 # 肩膀骨頭權重的漸變帶（D109 第六版）：r ＝ 轉軸周圍多大範圍、iters ＝ 沿網格擴散幾次、off ＝ 中心從轉軸往外（x）／往上（z）挪多少
 FUSE_BAND = {'oni': {'r': 0.28, 'iters': 400, 'off': (0, 0), 'top': 0.11, 'blur': 0.025},
              'kappa': {'r': 0.24, 'iters': 400, 'off': (0, 0), 'top': 0.1, 'blur': 0.022},
-             'chochin': {'r': 0.12, 'iters': 18, 'off': (0.0, 0.0)}}
+             'chochin': {'r': 0.3, 'iters': 400, 'off': (0, 0), 'top': 0.1, 'blur': 0.022}}
 
 
 def fuse_bands(key):
@@ -608,7 +608,7 @@ def build_chochin(form=0):
         'lantern': {1: {'rot': (0.08, 0, 0.1)}, 25: {'rot': (-0.08, 0, -0.1)}, 49: {'rot': (0.08, 0, 0.1)}},
     })
     objs = [body] + ([glow] if glow else [])
-    joints.run_fused(body, arm, fused_spec('chochin', ['robebody'], ['tabi'], hand_parts=['hand'], hang_max=45.0, arm_from_hands=True), names, '提燈小僧' + ('' if not form else f'（化身{form}）'))
+    joints.run_fused(body, arm, fused_spec('chochin', ['robebody'], ['tabi'], hand_parts=['hand'], hang_max=45.0, arm_from_hands=True, arm_src=('shoulder', 'sleeve', 'sode')), names, '提燈小僧' + ('' if not form else f'（化身{form}）'))
     lib.export_glb(OUT + '/chochin-kozo' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
     joints.export_ids(body, arm, IDS + '/' + 'chochin-kozo' + ('' if not form else f'-f{form}') + '-ids.glb', objs[1:])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形（以前回傳的是「面」）

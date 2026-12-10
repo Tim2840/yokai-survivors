@@ -523,11 +523,12 @@ def audit_fused(ob, arm, spec, names):
             problems.append(f'{n}：量不到手腕或手掌（手臂骨頭的頂點對嗎？）')
         # ⑥ 手掌離軀幹
         if body_bvh is not None:
-            palm_v = [i for i in range(len(rest)) if rest[i].x * side > 0 and (fsrc[i] in hand_src or pname[i] in hands)]
+            # 手掌：融合進來的拳頭（fsrc）全部；另外的手（提燈小僧從袖口伸出來的手）只算手腕以外那段（手腕在袖子裡面，本來就貼著袖子）
+            palm_v = [i for i in range(len(rest)) if rest[i].x * side > 0 and (fsrc[i] in hand_src or (pname[i] in hands and tpos(i) > ps))]
             gap = min((body_bvh.find_nearest(rest[i])[3] for i in palm_v), default=1.0)
             if _DBG:
                 gi = min(palm_v, key=lambda i: body_bvh.find_nearest(rest[i])[3])
-                print('DBG gap', n, tuple(round(x, 3) for x in rest[gi]), tuple(round(x, 3) for x in body_bvh.find_nearest(rest[gi])[0]), fsrc[gi])
+                print('DBG gap', n, tuple(round(x, 3) for x in rest[gi]), tuple(round(x, 3) for x in body_bvh.find_nearest(rest[gi])[0]), fsrc[gi], pname[gi], in_fused[gi], spec['fused'])
             row['手掌離軀幹'] = round(gap, 3)
             if gap < RULES['palm_gap']:
                 problems.append(f'{n}：手掌貼在身體上（離軀幹 {gap:.3f} 公尺，要 ≥ {RULES["palm_gap"]}）')
