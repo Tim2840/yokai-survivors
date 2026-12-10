@@ -239,14 +239,14 @@ ARMS = {
 FUSED_NAMES = {'body', 'robebody'}
 
 
-def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_hands=False, arm_src=('arm', 'palm'), seam_cloth=(), cloth_parts=(), hand_smooth=False, front_check=False):
+def fused_spec(key, fused_names, legs, hand_parts=(), hang_max=40.0, arm_from_hands=False, arm_src=('arm', 'palm'), seam_cloth=(), cloth_parts=(), hand_smooth=False, front_check=False, shoulder_check=False, neck_x=0.0):
     """一體網格版關節稽核的規格（joints.run_fused）"""
     arms = []
     for n, bone, sx in (('左肩', 'armL', -1), ('右肩', 'armR', 1)):
         sh, dr = arm_dir(sx, key)
         A = ARMS[key]
         arms.append({'name': n, 'bone': bone, 'palm_center': tuple(sh + dr * palm_at(key)), 'palm_start': A['palm_start'], 'hang_max': hang_max})
-    return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arm_src': list(arm_src), 'seam_cloth': list(seam_cloth), 'cloth_parts': list(cloth_parts), 'hand_smooth': hand_smooth, 'front_check': front_check, 'arms': arms,
+    return {'fused': list(fused_names), 'hand_parts': list(hand_parts), 'arm_from_hands': arm_from_hands, 'arm_src': list(arm_src), 'seam_cloth': list(seam_cloth), 'cloth_parts': list(cloth_parts), 'hand_smooth': hand_smooth, 'front_check': front_check, 'shoulder_check': shoulder_check, 'neck_x': neck_x, 'arms': arms,
             'head_bottom': HC_Z - HR * HS[2], 'hips': [{'name': n, 'bone': b, 'parts': legs} for n, b in (('左胯', 'legL'), ('右胯', 'legR'))]}  # fuse.fuse() 產生的一體網格的零件名
 FUSE_TRIS = {'oni': 2950, 'kappa': 2500, 'chochin': 1250}  # 一體網格減面後的三角形預算（D109 第六版）
 # 肩膀骨頭權重的漸變帶（D109 第六版）：r ＝ 轉軸周圍多大範圍、iters ＝ 沿網格擴散幾次、off ＝ 中心從轉軸往外（x）／往上（z）挪多少
@@ -262,6 +262,7 @@ K_CUC_SHIFT = 0.03     # 胡瓜中心從拳頭中心沿胡瓜往上挪（上面�
 K_CUC_HOLE = 0.0395    # 拳頭兩端開口的半徑：比胡瓜在那裡的粗細（約 4.1 公分）小一點，開口的邊壓在胡瓜表面上
 ONI_CLUB_TOP = Vector((0.62, 0.46, 1.18))
 ONI_GRIP_HOLE = 0.054  # 金棒在拳頭那裡約 5.5 公分粗
+SHOULDER_HULL = {'kappa': {'x_from': 0.14, 'z_off': 0.0, 't_max': 0.05}, 'oni': {'x_from': 0.15, 'z_off': 0.0, 't_max': 0.05}}  # 填肩凸包：軀幹取脖子側面以外、轉軸高度以上；上臂取根部 t_max 以內
 FUSE_SNAP = {'kappa': (0.045, 0.085), 'oni': (0.05, 0.095)}  # 手臂沿轉軸多遠開始貼回原始曲面（t0 → t1 漸變）
 
 
@@ -330,6 +331,33 @@ def transfer_normals(ob, src, weight):
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.modifier_apply(modifier=m.name)
     ob.vertex_groups.remove(ob.vertex_groups['nrmw'])  # 套用後舊的參照失效，用名字找
+
+
+def shoulder_hull(b, key, torso_names, skin):
+    """第八版（主 session：「肩膀是一塊水平平台，像墊肩」）：每一側把「軀幹上半部（脖子側面以外）」和「上臂根部」的頂點取凸包，
+    當成一個填肩的零件（slope）一起融合——外輪廓從脖子一路往下、切過上臂根部再沿上臂外側往下（溜肩），中間沒有凹角就不會有平台。
+    凸包的底面在轉軸高度（藏在身體和上臂根部裡）"""
+    S = SHOULDER_HULL[key]
+    for sx in (-1, 1):
+        sh, dr = arm_dir(sx, key)
+        pts = []
+        for o in b.parts:
+            base = o.name.split('.')[0]
+            mw = o.matrix_world
+            for v in o.data.vertices:
+                p = mw @ v.co
+                if p.x * sx <= 0 or p.z < sh.z + S['z_off']:
+                    continue
+                if base in torso_names and abs(p.x) >= S['x_from']:
+                    pts.append(p)
+                elif base in ('arm', 'shoulder') and (p - sh).dot(dr) <= S['t_max']:
+                    pts.append(p)
+        bm = bmesh.new()
+        vs = [bm.verts.new(p) for p in pts]
+        bmesh.ops.convex_hull(bm, input=vs)
+        for v in [v for v in bm.verts if not v.link_faces]:
+            bm.verts.remove(v)
+        b.mesh_from_bmesh('slope', bm, skin, 'body')
 
 
 def wrist_normals(b, key, body, reach=2.0):
@@ -770,7 +798,8 @@ def build_kappa(form=0):
             build_arm(b, sx, bone, 'kappa', K_SKIN, K_SKIN)
     # D109 第六版：軀幹＋脖子＋肩頭＋手臂＋連指手套融成一個網格；肚子的白圈仍是貼在表面的一片（邊緣平滑）
     # 第七版：手不融合（另外的高解析平滑連指手套）；融合後手臂那段貼回原始平滑的旋轉體（snap），QuadriFlow 只留在肩膀過渡帶
-    fused = fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=FUSE_TRIS['kappa'],
+    shoulder_hull(b, 'kappa', {'torso'}, K_SKIN)  # 第八版：溜肩
+    fused = fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'slope'}, 'body', voxel=0.007, tris=FUSE_TRIS['kappa'],
                       snap=fuse_snap('kappa'), **fuse_bands('kappa'))
     wrist_normals(b, 'kappa', fused)
     # 腳：短腿＋黃色的蹼
@@ -847,7 +876,7 @@ def build_kappa(form=0):
         'armL': {1: {'rot': (0, 0, 0)}, 25: {'rot': (0.05, 0, 0)}, 49: {'rot': (0, 0, 0)}},
         'disc': {1: {'rot': (0, 0, 0), 'loc': (0, 0, 0)}, 13: {'rot': (0, T / 4, 0), 'loc': (0, 0.025, 0)}, 25: {'rot': (0, T / 2, 0), 'loc': (0, 0, 0)}, 37: {'rot': (0, T * 3 / 4, 0), 'loc': (0, 0.025, 0)}, 49: {'rot': (0, T, 0), 'loc': (0, 0, 0)}},
     })
-    joints.run_fused(body, arm, fused_spec('kappa', ['body'], ['leg'], hand_parts=['palm'], hand_smooth=True, front_check=True), names, '河童' + ('' if not form else f'（化身{form}）'))
+    joints.run_fused(body, arm, fused_spec('kappa', ['body'], ['leg'], hand_parts=['palm'], hand_smooth=True, front_check=True, shoulder_check=True, neck_x=0.13), names, '河童' + ('' if not form else f'（化身{form}）'))
     lib.export_glb(OUT + '/kappa' + ('' if not form else f'-f{form}') + '.glb', [body, glow, arm], animations=True)
     joints.export_ids(body, arm, IDS + '/' + 'kappa' + ('' if not form else f'-f{form}') + '-ids.glb', [glow])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in (body, glow) for p in o.data.polygons)  # 三角形
@@ -911,7 +940,8 @@ def build_oni(form=0):
             tw, wr = ARMS['oni']['tube'][-1]
             b.torus('bangle', wr + 0.01, 0.02, tuple(sh + dr * (tw - 0.035)), GOLD, bone, rot=tuple(Vector((0, 0, 1)).rotation_difference(dr).to_euler()), seg=10, tube=4)
     # D109 第六版：軀幹＋胸＋脖子＋肩頭＋手臂＋連指手套融成一個網格（體素 7 公釐 → 平滑 → 減面），肩膀的骨頭權重有 5 公分左右的漸變帶
-    fused = fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=FUSE_TRIS['oni'],
+    shoulder_hull(b, 'oni', {'torso', 'chest'}, O_SKIN)  # 第八版：溜肩
+    fused = fuse.fuse(b, {'torso', 'chest', 'neck', 'shoulder', 'arm', 'slope'}, 'body', voxel=0.007, tris=FUSE_TRIS['oni'],
                       snap=fuse_snap('oni'), **fuse_bands('oni'))
     wrist_normals(b, 'oni', fused)
     # 金棒：右手握著，斜斜往上扛（前端粗、一圈圈的釘）
@@ -1002,7 +1032,7 @@ def build_oni(form=0):
         'head': {1: {'rot': (0, 0, 0.03)}, 25: {'rot': (0.02, 0, -0.03)}, 49: {'rot': (0, 0, 0.03)}},
         'armR': {1: {'rot': (0, 0, 0)}, 25: {'rot': (-0.06, 0, 0)}, 49: {'rot': (0, 0, 0)}},
     })
-    joints.run_fused(body, arm, fused_spec('oni', ['body'], ['leg'], hand_parts=['palm'], hand_smooth=True, front_check=True), names, '赤鬼' + ('' if not form else f'（化身{form}）'))
+    joints.run_fused(body, arm, fused_spec('oni', ['body'], ['leg'], hand_parts=['palm'], hand_smooth=True, front_check=True, shoulder_check=True, neck_x=0.14), names, '赤鬼' + ('' if not form else f'（化身{form}）'))
     lib.export_glb(OUT + '/aka-oni' + ('' if not form else f'-f{form}') + '.glb', objs + [arm], animations=True)
     joints.export_ids(body, arm, IDS + '/' + 'aka-oni' + ('' if not form else f'-f{form}') + '-ids.glb', objs[1:])  # 接縫檢查用的零件分類版（docs/29 4e 第 7 項；不進遊戲）
     return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)  # 三角形

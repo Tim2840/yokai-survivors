@@ -134,6 +134,11 @@ class Builder:
                 bm.faces.new((bm.verts[a], bm.verts[d], bm.verts[c], bm.verts[b]))
         return self._finish(bm, name, color, bone, loc, rot, scale)
 
+    def mesh_from_bmesh(self, name, bm, color, bone=None):
+        """已經在世界座標裡建好的 bmesh（例如凸包）變成一個零件"""
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return self._finish(bm, name, color, bone)
+
     def lathe(self, name, profile, loc, color, bone=None, seg=24, rot=(0, 0, 0), scale=(1, 1, 1), close_top=True, close_bottom=True):
         """profile：[(半徑, 高度)…] 由下往上；繞 Z 軸轉一圈。"""
         bm = bmesh.new()

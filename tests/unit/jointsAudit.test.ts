@@ -37,6 +37,13 @@ describe('關節稽核', () => {
     expect(Number(fd?.[2])).toBeLessThanOrEqual(25);
     expect(Number(rules.match(/'front_grow': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.03);
     expect(selftest).toContain("fused_body('v6')");
+    expect(selftest).toContain("fused_body('v7')");
+    expect(selftest).toContain('像墊肩的平台');
+    expect(build).toMatch(/fused_spec\('kappa'[^\n]*shoulder_check=True/);
+    expect(build).toMatch(/fused_spec\('oni'[^\n]*shoulder_check=True/);
+    expect(Number(rules.match(/'shelf_len': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(0.015);
+    expect(Number(rules.match(/'shelf_deg': ([0-9.]+)/)?.[1])).toBeGreaterThanOrEqual(10);
+    expect(Number(rules.match(/'bump_deg': ([0-9.]+)/)?.[1])).toBeLessThanOrEqual(10);
     expect(selftest).toContain('手掌表面不平滑');
   });
   it('預覽開關（JPREVIEW）只在建模時用，model:build 不帶', () => {
@@ -52,7 +59,7 @@ describe('關節稽核', () => {
     expect(Number(area?.[2])).toBeLessThanOrEqual(3);
   });
   it('自我測試：零件拼接（第五版做法）要被一體網格版稽核抓到、融合後要通過；model:build 先跑自我測試', () => {
-    expect(selftest).toContain("joints.audit_fused(*fused_body('v7'))");
+    expect(selftest).toContain("joints.audit_fused(*fused_body('v8'))");
     expect(selftest).toContain("joints.audit_fused(*fused_body('parts'))");
     expect(selftest).toContain('靜止時肩膀一帶就有');
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));

@@ -129,7 +129,8 @@ V6_KAPPA = {'sh': (0.33, -0.01, 0.45), 'hang': 36.0, 'fwd': 0.12, 'cap': (0.065,
 
 def fused_body(mode):
     """河童真正的軀幹、脖子、手臂、連指手套（build.py 的 ARMS['kappa']、build_arm、fuse 參數）。
-    mode：'v7' ＝ 現在的做法（手不融合、手臂貼回原始曲面）；'v6' ＝ 第六版（手也融進去、手臂下垂 36°）；'parts' ＝ 零件分開插在一起（第五版）"""
+    mode：'v8' ＝ 現在的做法（填肩凸包＋手不融合＋手臂貼回原始曲面）；'v7' ＝ 第七版（沒有填肩：肩膀是水平平台）；
+    'v6' ＝ 第六版（手也融進去、手臂下垂 36°）；'parts' ＝ 零件分開插在一起（第五版）"""
     lib.reset()
     A = B['ARMS']['kappa']
     saved = dict(A)
@@ -142,7 +143,10 @@ def fused_body(mode):
         piv = {}
         for sx, bone in ((-1, 'armL'), (1, 'armR')):
             piv[bone] = B['build_arm'](b, sx, bone, 'kappa', SKIN, SKIN)[0]
-        if mode == 'v7':
+        if mode == 'v8':
+            B['shoulder_hull'](b, 'kappa', {'torso'}, SKIN)
+            fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'slope'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], snap=B['fuse_snap']('kappa'), **B['fuse_bands']('kappa'))
+        elif mode == 'v7':
             fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], snap=B['fuse_snap']('kappa'), **B['fuse_bands']('kappa'))
         elif mode == 'v6':
             fuse.fuse(b, {'torso', 'neck', 'shoulder', 'arm', 'palm'}, 'body', voxel=0.007, tris=B['FUSE_TRIS']['kappa'], pin={'palm'}, **B['fuse_bands']('kappa'))
@@ -154,7 +158,7 @@ def fused_body(mode):
         lib.make_action(arm, 'walk', 16, {'armL': {1: {'rot': (-0.5, 0, 0)}, 9: {'rot': (0.5, 0, 0)}, 17: {'rot': (-0.5, 0, 0)}},
                                           'armR': {1: {'rot': (0.5, 0, 0)}, 9: {'rot': (-0.5, 0, 0)}, 17: {'rot': (0.5, 0, 0)}}})
         fused_names = ['body'] if mode != 'parts' else ['torso', 'neck', 'shoulder', 'arm', 'palm']
-        spec = B['fused_spec']('kappa', fused_names, [], hand_parts=['palm'] if mode == 'v7' else [], hand_smooth=True, front_check=True)
+        spec = B['fused_spec']('kappa', fused_names, [], hand_parts=['palm'] if mode in ('v7', 'v8') else [], hand_smooth=True, front_check=True, shoulder_check=True, neck_x=0.13)
         spec['hips'] = []
         return ob, arm, spec, names
     finally:
@@ -162,9 +166,14 @@ def fused_body(mode):
         A.update(saved)
 
 
-p, rows = joints.audit_fused(*fused_body('v7'))
-print('一體網格（第七版）：', [(r['關節'], r.get('截面半徑（公分）'), r.get('手腕／手掌'), r.get('手掌橢球偏差（公釐）'), r.get('正面下垂角'), r.get('正面寬度（公分）'), r.get('擺手／動畫自交（比靜止多）'), r.get('翻面')) for r in rows], '→', '通過' if not p else p)
+p, rows = joints.audit_fused(*fused_body('v8'))
+print('一體網格（第八版）：', [(r['關節'], r.get('截面半徑（公分）'), r.get('手腕／手掌'), r.get('手掌橢球偏差（公釐）'), r.get('正面下垂角'), r.get('正面寬度（公分）'), r.get('肩線最長平台（公分）'), r.get('肩線凸包（度）'), r.get('擺手／動畫自交（比靜止多）'), r.get('翻面')) for r in rows], '→', '通過' if not p else p)
 ok = ok and not p
+p, rows = joints.audit_fused(*fused_body('v7'))
+print('第七版（肩膀是水平平台）：', [(r['關節'], r.get('肩線最長平台（公分）'), r.get('肩線凸包（度）')) for r in rows])
+hit = any('像墊肩的平台' in x for x in p)
+print(f'   {"✓ 抓到" if hit else "✗ 沒抓到"}：肩膀的水平平台')
+ok = ok and hit
 p, rows = joints.audit_fused(*fused_body('v6'))
 print('第六版（手融進去、下垂 36°）：', [(r['關節'], r.get('手掌橢球偏差（公釐）'), r.get('正面下垂角')) for r in rows])
 for want in ('手掌表面不平滑', '正面看手臂往外張'):

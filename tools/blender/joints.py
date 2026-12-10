@@ -403,7 +403,8 @@ def run(ob, arm, spec, names, label, strict=True, pending=None):
 import os as _os
 _DBG = bool(_os.environ.get('JDEBUG'))
 FUSED_RULES = {'slice': 0.015, 'step': 0.2, 'swing_deg': 45.0, 'region': 0.15, 'area_ratio': (0.3, 3.0), 'pivot_skip': 0.12, 'cloth_gap': 0.005, 'cloth_below': 0.08,
-               'hand_dev': 0.001, 'front_deg': (15.0, 25.0), 'front_grow': 0.03, 'front_from': 0.04, 'front_slice': 0.012}
+               'hand_dev': 0.001, 'front_deg': (15.0, 25.0), 'front_grow': 0.03, 'front_from': 0.04, 'front_slice': 0.012,
+               'shelf_len': 0.015, 'shelf_deg': 10.0, 'bump_deg': 10.0, 'outline_col': 0.005, 'outline_pad': 0.0}
 
 
 def _normal(a, b, c):
@@ -612,6 +613,60 @@ def audit_fused(ob, arm, spec, names):
         reg = [ti for ti, t in enumerate(tris) if all(in_fused[v] for v in t) and any((rest[v] - piv).length < FUSED_RULES['region'] for v in t)]
         regions[n] = (b, piv, reg)
         rows.append(row)
+    # ⑪ 正面肩線（D109 第八版，主 session：「肩膀是一塊水平平台，像墊肩」）：身體＋手臂投影到正面，
+    #    每 0.5 公分一欄取最高點，得到上外輪廓 z(x)，從脖子側面量到手掌開始處的外側。
+    #    規則一（不准平台）：連續 > shelf_len 的一段，往下的角度都 < shelf_deg；規則二（不准凸包）：角度先變陡、再變平（少 bump_deg 以上）、再變陡
+    if spec.get('shoulder_check'):
+        import numpy as _np
+        bary = [(u / 4, w / 4) for u in range(5) for w in range(5 - u)]
+        fset = [t for t in tris if all(in_fused[v] for v in t)]
+        pts = []
+        for tri in fset:
+            A_, B_, C_ = (rest[v] for v in tri)
+            for u, w in bary:
+                q = A_ + (B_ - A_) * u + (C_ - A_) * w
+                pts.append((q.x, q.z))
+        pts = _np.array(pts)
+        for j in spec['arms']:
+            n = j['name']
+            piv = arm.matrix_world @ arm.data.bones[j['bone']].head_local
+            ax = (Vector(j['palm_center']) - piv).normalized()
+            side = 1 if piv.x > 0 else -1
+            x0 = spec['neck_x']
+            psw = piv + ax * j['palm_start']
+            x1 = abs(psw.x) + FUSED_RULES['outline_pad']
+            col = FUSED_RULES['outline_col']
+            xs, zs = [], []
+            P = pts[pts[:, 0] * side > 0]
+            for x in _np.arange(x0, x1, col):
+                m = (_np.abs(P[:, 0]) >= x) & (_np.abs(P[:, 0]) < x + col)
+                if m.sum():
+                    xs.append(x + col / 2)
+                    zs.append(P[m, 1].max())
+            xs, zs = _np.array(xs), _np.array(zs)
+            # 角度：往下為正（度），每欄
+            ang = _np.degrees(_np.arctan2(-(zs[1:] - zs[:-1]), xs[1:] - xs[:-1]))
+            if _DBG:
+                print('DBG outline', n, ' '.join(f'{x * 100:.1f}:{z * 100:.1f}' for x, z in zip(xs[::2], zs[::2])), 'piv', round(piv.x, 3), round(piv.z, 3), 'psw', round(psw.x, 3), round(psw.z, 3))
+            row = next(r for r in rows if r['關節'] == n)
+            row['正面肩線角度（度）'] = '→'.join(f'{a:.0f}' for a in ang[::3])
+            run, worst = 0.0, 0.0
+            for a in ang:
+                run = run + col if a < FUSED_RULES['shelf_deg'] else 0.0
+                worst = max(worst, run)
+            row['肩線最長平台（公分）'] = round(worst * 100, 1)
+            if worst > FUSED_RULES['shelf_len']:
+                problems.append(f"{n}：正面肩線有一段 {worst * 100:.1f} 公分接近水平（< {FUSED_RULES['shelf_deg']:.0f}°，上限 {FUSED_RULES['shelf_len'] * 100:.1f} 公分）——像墊肩的平台")
+            # 凸包：角度平滑後，找「之前最陡」減「之後最平」再「之後又變陡」的落差
+            k = 5
+            sm = _np.convolve(ang, _np.ones(k) / k, mode='valid') if len(ang) >= k else ang
+            bump = 0.0
+            for i in range(1, len(sm) - 1):
+                before, after = sm[:i].max(), sm[i + 1:].max()
+                bump = max(bump, min(before, after) - sm[i])
+            row['肩線凸包（度）'] = round(float(bump), 1)
+            if bump > FUSED_RULES['bump_deg']:
+                problems.append(f"{n}：正面肩線先變陡、再變平、再變陡（落差 {bump:.0f}°，上限 {FUSED_RULES['bump_deg']:.0f}°）——鼓出一個包")
     # 配件布（提燈小僧的袖子、袖袋、袖口：獨立零件，肩膀以下不和衣身融合）：
     # ⑦ 靜止時腋下以下（轉軸往下 cloth_below 以外）的布離衣身 ≥ cloth_gap（袖子下緣和衣身之間有一條陰影縫）；
     # ⑧ 擺手、動畫時，靜止露在外面的布穿進衣身 ≤ RULES['penetration']
