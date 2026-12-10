@@ -92,9 +92,11 @@ class Builder:
         self.parts.append(ob)
         return ob
 
-    def sphere(self, name, r, loc, color, bone=None, scale=(1, 1, 1), rot=(0, 0, 0), seg=20, rings=12):
-        # 小零件不需要那麼多分段（手機上看不出來；面數預算見 p1）：半徑越小、分段越少
-        if r < 0.05:
+    def sphere(self, name, r, loc, color, bone=None, scale=(1, 1, 1), rot=(0, 0, 0), seg=20, rings=12, full=False):
+        # 小零件不需要那麼多分段（手機上看不出來；面數預算見 p1）：半徑越小、分段越少（full=True：照給的段數，D109 第七版的手）
+        if full:
+            pass
+        elif r < 0.05:
             seg, rings = min(seg, 8), min(rings, 5)
         elif r < 0.1:
             seg, rings = min(seg, 12), min(rings, 8)

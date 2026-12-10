@@ -91,7 +91,7 @@ def _quad(dup, tris, voxel):
     return False
 
 
-def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, nrm_src=0.05, quad=True, quad_voxel=0.01):
+def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, bands=(), band_iters=18, keep_color=None, color_iters=4, pin=(), top=(), blur=0.0, relax=(0.3, 4), nrm_from_hi=True, nrm_smooth=40, nrm_blur=0.045, nrm_src=0.05, quad=True, quad_voxel=0.01, snap=()):
     """b：Builder；names：要融成一塊的零件名（base name）；回傳新物件（已放回 b.parts，原零件刪掉）。
     uv(co) → (u, v)：新網格的貼圖座標（None ＝ 用 b.atlas_white）。
     bands：[(骨頭A, 骨頭B, 中心 Vector, 半徑)]：中心半徑內的頂點，A／B 兩根骨頭的權重沿網格擴散 band_iters 次（漸變帶）。
@@ -179,6 +179,27 @@ def fuse(b, names, name, voxel=0.007, smooth=(0.5, 12), tris=3000, uv=None, band
         m.use_volume_preserve = True
         m.use_normalized = True
         _apply(dup, m)
+    if snap:
+        # 第七版（主 session：手臂表面一塊塊、像充氣氣球）：手臂那段（沿轉軸 t0 以外，t0 → t1 漸變）貼回原始平滑的旋轉體——
+        # 重拓撲只留在肩膀過渡帶；只動「最近的來源是手臂」的頂點（軀幹靠近手臂的地方不會被吸過去）
+        arm_polys = [p for p in s_polys if all(SRC[s_src[k]] == 'arm' for k in p)]
+        if arm_polys:
+            abvh = BVHTree.FromPolygons(s_pos, arm_polys)
+            for v in dup.data.vertices:
+                loc0, _, fi, _ = s_tree.find_nearest(v.co)
+                if fi is None or SRC[s_src[s_polys[fi][0]]] != 'arm':
+                    continue
+                for piv, ax, t0, t1 in snap:
+                    if v.co.x * piv.x <= 0:
+                        continue
+                    t = (v.co - Vector(piv)).dot(Vector(ax))
+                    if t <= t0:
+                        continue
+                    loc, _, _, _ = abvh.find_nearest(v.co)
+                    if loc is None:
+                        continue
+                    x = min(1.0, (t - t0) / (t1 - t0))
+                    v.co = v.co.lerp(loc, x * x * (3 - 2 * x))
     me = dup.data
     # 顏色、權重：最近的面上最近的來源頂點
     pos = [v.co.copy() for v in me.vertices]
