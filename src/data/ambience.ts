@@ -46,7 +46,7 @@ export interface AmbienceDef {
 export const AMBIENCE: Record<string, AmbienceDef> = {
   highlands: {
     sky: {
-      horizon: '#2d4d5e',
+      horizon: '#2b4a66',
       mid: '#27386e',
       top: '#0f1531',
       stars: { count: 260, size: 2.2, color: '#dfe6ff' },
@@ -55,7 +55,8 @@ export const AMBIENCE: Record<string, AmbienceDef> = {
     clouds: { strength: 0.5, tint: '#8ea6e0' },
     moonRing: { radius: 13, strength: 0.5, tint: '#b9c8ff' },
     },
-    fog: { color: '#2d4d5e', near: 45, far: 140 },
+    // D110 ③：霧往前拉（遊玩視角看得到的遠丘、村落開始泛藍，近處 25 公尺內的敵人不受影響），夜色更冷，燈籠的暖光才跳出來
+    fog: { color: '#2b4a66', near: 26, far: 105 },
     hemi: { sky: '#6a86c8', ground: '#3d4a2e', intensity: 0.55 },
     groundDetail: { tile: 5, strength: 0.55 },
     // A6（主 session：「跟隨鏡頭下的地面是一片偏藍的深青綠，暗、冷、平」）：夜晚草地往暗橄欖綠／墨綠拉，和天空的藍分開；玩家腳下一圈暖黃的燈光

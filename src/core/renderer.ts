@@ -8,10 +8,11 @@ import type { AmbienceDef } from '../data/ambience';
 import { OVERLAY_LAYER } from '../render/overlay';
 import { currentLook } from '../data/look';
 import { rimUniforms } from '../art/materials';
+import { LANTERN_LIGHTS } from '../data/lighting';
 
 /**
  * 渲染器與鏡頭。後製與畫質分級在 postfx.ts（從燈落之境搬來）。
- * 光源規則（docs/06 第 6 節）：只有 1 盞方向光（月光）＋ 1 盞點光（跟著玩家），中途不增減。
+ * 光源規則（docs/06 第 6 節）：1 盞方向光（月光）＋ 1 盞點光（跟著玩家）＋ 固定數量的燈籠點光（D110，LANTERN_LIGHTS），中途不增減。
  */
 export class Renderer {
   readonly pipeline: Pipeline;
@@ -19,6 +20,8 @@ export class Renderer {
   readonly camera: THREE.PerspectiveCamera;
   readonly moon: THREE.DirectionalLight;
   readonly playerLight: THREE.PointLight;
+  /** 燈籠的真實光源池（數量一開始就固定；runView 每幀把它們搬到最近的燈籠上，沒用到的強度 0） */
+  readonly lanternLights: THREE.PointLight[] = [];
   /** 半球光（補月光照不到的暗面；顏色與強度跟著地圖主題，數量不變） */
   readonly hemi: THREE.HemisphereLight;
   private shadowSize = 0;
@@ -68,6 +71,13 @@ export class Renderer {
     this.playerLight = new THREE.PointLight(palette.warm.orange, 30, 12, 1.6);
     this.playerLight.position.set(0, 1.5, 0);
     this.scene.add(this.playerLight);
+    const touchDev = matchMedia('(hover: none) and (pointer: coarse)').matches;
+    for (let i = 0, n = touchDev ? LANTERN_LIGHTS.countTouch : LANTERN_LIGHTS.count; i < n; i++) {
+      const l = new THREE.PointLight(LANTERN_LIGHTS.color, 0, LANTERN_LIGHTS.distance, LANTERN_LIGHTS.decay);
+      l.position.set(0, -50, 0);
+      this.lanternLights.push(l);
+      this.scene.add(l);
+    }
 
     this.resize();
     window.addEventListener('resize', () => this.resize());

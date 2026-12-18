@@ -24,6 +24,8 @@ export interface WorldView {
    * 幾何是「已經轉好世界座標以外」的原始幾何（含 color、aSplat）；這裡依每個擺放位置複製、合併進區塊。
    */
   upgradeProps(p: { lanternStone: THREE.BufferGeometry; lanternGlow: THREE.BufferGeometry; fence: THREE.BufferGeometry; village?: Record<string, THREE.BufferGeometry> }, touch?: boolean): void;
+  /** 石燈籠的位置（燈室的高度已算進 y；s＝縮放）：燈籠真光（D110）分配用 */
+  readonly lightSpots: readonly { x: number; y: number; z: number; s: number }[];
   /** 測試與量測用：靜態道具的區塊網格數 */
   chunkMeshes(): number;
   dispose(): void;
@@ -446,8 +448,11 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     parts.forEach((p) => p.dispose());
     return { stone, glow: box };
   })();
+  const lightSpots: { x: number; y: number; z: number; s: number }[] = [];
   const addLanterns = (stone: THREE.BufferGeometry, glowGeo: THREE.BufferGeometry, fromModel: boolean) => {
     const spots = fromModel ? [...lanternSpots, ...SANDO.lanterns.map((l) => ({ x: sx0 + l.x, y: map.heightAt(sx0 + l.x, sz0 + l.z), z: sz0 + l.z, s: 1, yaw: 0 }))] : lanternSpots;
+    lightSpots.length = 0;
+    for (const l of spots) lightSpots.push({ x: l.x, y: l.y, z: l.z, s: l.s });
     for (const l of spots) {
       place(stone, stoneMat, 'lantern', l.x, l.y, l.z, l.yaw, l.s, l.s, l.s, fromModel ? undefined : palette.terrain.stone, fromModel ? undefined : SPLAT.rock);
       place(glowGeo, lampMat, 'lantern', l.x, l.y, l.z, l.yaw, l.s, l.s, l.s);
@@ -770,6 +775,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
 
   return {
     group,
+    lightSpots,
     upgradeProps({ lanternStone, lanternGlow, fence, village }, touch = false) {
       if (!textured) return;
       if (village) {

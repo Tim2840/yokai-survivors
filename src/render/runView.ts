@@ -20,6 +20,7 @@ import { EnemyShotsView } from './enemyShotsView';
 import { BossTelegraphView } from './bossTelegraphView';
 import { SwingView } from './swingView';
 import { markOverlay, pruneShadowCasters } from './overlay';
+import { LANTERN_LIGHTS } from '../data/lighting';
 import { buildWorldView, type WorldView } from '../world/worldView';
 import { buildAmbienceView, type AmbienceView } from '../world/ambienceView';
 import { ambienceFor, timeOfDaySuffix, type AmbienceDef } from '../data/ambience';
@@ -416,6 +417,7 @@ export class RunView {
     // 自由視角鏡頭與玩家身上的光
     this.renderer.updateCamera(dt, run.px, run.py, run.pz, map);
     this.renderer.playerLight.position.set(run.px, run.py + PLAYER_LIGHT_HEIGHT, run.pz);
+    this.updateLanternLights(run, t);
     this.renderer.followLight(run.px, run.py, run.pz);
     this.numbers.refreshOrientation(this.renderer.camera);
     // 傳送門
@@ -553,6 +555,49 @@ export class RunView {
   /** 局結束：清掉飄著的數字，畫面凍結成背景 */
   freeze(): void {
     this.numbers.clear();
+  }
+
+  /** 燈籠真光（D110）：固定數量的點光，每幀搬到離玩家最近的燈籠上；range 邊緣淡出、火光微微搖曳。不配置記憶體（熱路徑） */
+  private readonly lanternPick = new Int32Array(8);
+  private updateLanternLights(run: Run, t: number): void {
+    const L = LANTERN_LIGHTS;
+    const lights = this.renderer.lanternLights;
+    const spots = this.world.lightSpots;
+    const tod = currentLook().timeOfDay ? run.tod : 'night';
+    const k = tod === 'day' ? L.dayScale : tod === 'dusk' ? L.duskScale : 1;
+    const pick = this.lanternPick;
+    const n = lights.length;
+    for (let i = 0; i < n; i++) pick[i] = -1;
+    for (let j = 0; j < spots.length; j++) {
+      const d = Math.hypot(spots[j].x - run.px, spots[j].z - run.pz);
+      if (d > L.range) continue;
+      // 插入排序到前 n 名（n 很小）
+      let at = n;
+      for (let i = 0; i < n; i++) {
+        const q = pick[i];
+        if (q < 0 || d < Math.hypot(spots[q].x - run.px, spots[q].z - run.pz)) {
+          at = i;
+          break;
+        }
+      }
+      if (at >= n) continue;
+      for (let i = n - 1; i > at; i--) pick[i] = pick[i - 1];
+      pick[at] = j;
+    }
+    for (let i = 0; i < n; i++) {
+      const l = lights[i];
+      const q = pick[i];
+      if (q < 0 || k <= 0) {
+        l.intensity = 0;
+        continue;
+      }
+      const sp = spots[q];
+      const d = Math.hypot(sp.x - run.px, sp.z - run.pz);
+      const edge = Math.min(1, Math.max(0, (L.range - d) / L.fade));
+      const flick = 1 + L.flicker * Math.sin(t * L.flickerHz * 6.283 + q * 1.7) * Math.sin(t * L.flickerHz * 2.9 + q);
+      l.position.set(sp.x, sp.y + L.height * sp.s, sp.z);
+      l.intensity = L.intensity * k * edge * flick;
+    }
   }
 
   dispose(): void {
