@@ -149,6 +149,7 @@ export class RunView {
     renderer.applyAmbience(amb);
     this.ambience = buildAmbienceView(map, run.seed, amb, matchMedia('(hover: none) and (pointer: coarse)').matches);
     this.group.add(this.ambience.group);
+    this.ambience.setLanternHalos(this.world.lightSpots);
 
     this.player = run.yokai.id === 'kappa' ? buildKappa() : run.yokai.id === 'aka-oni' ? buildAkaOni() : buildLanternMonk();
     // 玩家身上的光：跟著妖怪的色組（顏色是 uniform，換色不會重編著色器；光源數量不變）
@@ -178,6 +179,7 @@ export class RunView {
         this.world.upgradeProps(props, matchMedia('(hover: none) and (pointer: coarse)').matches);
         // 村落的樹取代原本的球狀樹（實例化的兩次 draw call 拿掉）
         if (Object.keys(props.village).length) this.ambience.hideTrees();
+        this.ambience.setLanternHalos(this.world.lightSpots); // 燈籠光暈（D110）：Blender 燈籠換好之後位置才齊
         for (const g of Object.values(props.village)) g.dispose();
         props.lanternStone.dispose();
         props.lanternGlow.dispose();
@@ -236,6 +238,7 @@ export class RunView {
           );
       };
       const mesh = new THREE.InstancedMesh(eg, em, run.enemies.capacity);
+      mesh.userData.valueRole = 'enemy'; // 明度表檢查（D110，devApi.roleMask）
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(run.enemies.capacity * 3).fill(1), 3);
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);

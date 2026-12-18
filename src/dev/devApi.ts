@@ -1,3 +1,4 @@
+import * as THREE_NS from 'three';
 import { feel } from '../core/feel';
 import { xpNeed } from '../data/progression';
 import { FORMS } from '../data/yokai';
@@ -231,6 +232,56 @@ export function installDevApi(ctx: DevContext): void {
     },
     get fxCount() {
       return (ctx.game.view as unknown as { fxCount?: number } | null)?.fxCount ?? 0;
+    },
+    /**
+     * 明度表檢查（D110，回歸 w1）：用同一個鏡頭畫一張「角色分區圖」——地面紅、外圈道具綠、敵人藍、玩家黃、其他黑（沒有霧、沒有後製），
+     * 回傳 PNG 的 data URL；和真正的畫面截圖逐像素對照，量每一區的明度與飽和度。物件的分區看 userData.valueRole（往上找父物件）。
+     */
+    roleMask: () => {
+      const T = THREE_NS;
+      const r = ctx.renderer;
+      const gl = r.pipeline.renderer;
+      const ROLE: Record<string, string> = { ground: '#ff0000', outer: '#00ff00', enemy: '#0000ff', player: '#ffff00' };
+      const mats = new Map<string, import('three').Material>();
+      const black = new T.MeshBasicMaterial({ color: '#000000' });
+      const saved: [import('three').Object3D & { material?: unknown }, unknown, boolean][] = [];
+      const roleOf = (o: import('three').Object3D | null): string | undefined => {
+        for (let q = o; q; q = q.parent) if (q.userData.valueRole) return q.userData.valueRole as string;
+        return undefined;
+      };
+      r.scene.traverse((o) => {
+        const m = o as import('three').Mesh;
+        if (!(m as unknown as { material?: unknown }).material) return;
+        saved.push([m, m.material, m.visible]);
+        const role = roleOf(m);
+        if ((m as unknown as { isPoints?: boolean; isLine?: boolean }).isPoints || (m as unknown as { isLine?: boolean }).isLine) {
+          m.visible = false;
+          return;
+        }
+        if (role && ROLE[role]) {
+          if (!mats.has(role)) mats.set(role, new T.MeshBasicMaterial({ color: ROLE[role] }));
+          m.material = mats.get(role)!;
+        } else m.material = black;
+      });
+      const bg = r.scene.background;
+      const fog = r.scene.fog;
+      r.scene.background = new T.Color('#000000');
+      r.scene.fog = null;
+      const tm = gl.toneMapping;
+      gl.toneMapping = T.NoToneMapping;
+      gl.setRenderTarget(null);
+      gl.render(r.scene, r.camera);
+      const url = gl.domElement.toDataURL('image/png');
+      gl.toneMapping = tm;
+      r.scene.background = bg;
+      r.scene.fog = fog;
+      for (const [o, m, v] of saved) {
+        (o as unknown as { material: unknown }).material = m;
+        o.visible = v;
+      }
+      black.dispose();
+      for (const m of mats.values()) m.dispose();
+      return url;
     },
     /** 截圖用：凍結模擬（遊戲迴圈照樣畫圖，但敵人不會轉回去面向玩家）；false 解除 */
     freeze: (on = true) => (on ? ctx.loop.hold('dev-freeze') : ctx.loop.release('dev-freeze')),

@@ -25,3 +25,9 @@ export const LANTERN_LIGHTS = {
   dayScale: 0,
   duskScale: 0.6,
 } as const;
+
+/**
+ * 燈籠的加色光暈（D110：暖光以光暈貼片為主、真光源只用上面那幾盞）：和飄浮光點**同一個 Points**（同一次 draw call、同一個著色器）。
+ * 每座燈籠 points 顆、在燈室周圍 radius 公尺內散開，疊出一團暖光；最多 maxLanterns 座（一開始就配好，不增減）。
+ */
+export const LANTERN_HALO = { maxLanterns: 40, points: 9, radius: 0.32, height: 0.92, color: '#ffb25a', brightness: 0.9 } as const;

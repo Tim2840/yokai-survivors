@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { haloTexture, lit } from '../art/materials';
+import { LANTERN_HALO } from '../data/lighting';
 import { fbm } from '../lib/noise';
 import { Rng } from '../lib/random';
 import type { AmbienceDef } from '../data/ambience';
@@ -17,6 +18,8 @@ export interface AmbienceView {
   update(t: number, cam: THREE.Vector3, px: number, pz: number): void;
   /** 測試與量測用：各圖層的實例數 */
   counts: { tufts: number; flowers: number; bushes: number; trees: number; stars: number; motes: number };
+  /** 燈籠光暈（D110）：放在這些燈籠的燈室周圍；和飄浮光點同一個 Points（不多 draw call） */
+  setLanternHalos(spots: readonly { x: number; y: number; z: number; s: number }[]): void;
   /** 村落的樹（Blender，worldView）載好之後拿掉球狀樹（docs/37 第 7 節） */
   hideTrees(): void;
   dispose(): void;
@@ -316,8 +319,9 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
 
   // ── 飄浮的光點（螢火）：跟著玩家附近飄，顏色是黃綠，和魂火（青）、燈火（橘）分得開 ──
   const moteN = Math.round(a.motes.count * scale);
-  const motePos = new Float32Array(moteN * 3);
-  const moteCol = new Float32Array(moteN * 3);
+  const haloN = LANTERN_HALO.maxLanterns * LANTERN_HALO.points; // 燈籠光暈接在光點後面（同一個 Points）
+  const motePos = new Float32Array((moteN + haloN) * 3).fill(-1000);
+  const moteCol = new Float32Array((moteN + haloN) * 3);
   const mc = colorOf(a.motes.color);
   for (let i = 0; i < moteN; i++) {
     const b = rng.range(0.7, 1.5);
@@ -331,6 +335,24 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
     moteBase[i * 4 + 1] = rng.range(0, a.motes.range * 2);
     moteBase[i * 4 + 2] = rng.range(0, Math.PI * 2);
     moteBase[i * 4 + 3] = rng.range(a.motes.height[0], a.motes.height[1]);
+  }
+  {
+    const hc = colorOf(LANTERN_HALO.color);
+    for (let i = moteN; i < moteN + haloN; i++) {
+      const b = LANTERN_HALO.brightness * (0.7 + 0.3 * rng.next());
+      moteCol[i * 3] = hc.r * b;
+      moteCol[i * 3 + 1] = hc.g * b;
+      moteCol[i * 3 + 2] = hc.b * b;
+    }
+  }
+  const haloOff = new Float32Array(LANTERN_HALO.points * 3); // 每座燈籠的光點在燈室周圍的偏移（固定）
+  for (let k = 0; k < LANTERN_HALO.points; k++) {
+    const u = rng.range(0, Math.PI * 2);
+    const v = rng.range(-1, 1);
+    const r = LANTERN_HALO.radius * Math.cbrt(rng.next());
+    haloOff[k * 3] = Math.cos(u) * Math.sqrt(1 - v * v) * r;
+    haloOff[k * 3 + 1] = v * r * 0.8;
+    haloOff[k * 3 + 2] = Math.sin(u) * Math.sqrt(1 - v * v) * r;
   }
   const moteGeo = track(new THREE.BufferGeometry());
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -346,6 +368,24 @@ export function buildAmbienceView(map: TerrainMap, seed: number, a: AmbienceDef,
   return {
     group,
     counts: { tufts: made, flowers: fmade, bushes: bmade, trees: tmade, stars: starN, motes: moteN },
+    setLanternHalos(spots) {
+      const arr = moteGeo.attributes.position.array as Float32Array;
+      const P = LANTERN_HALO.points;
+      for (let j = 0; j < LANTERN_HALO.maxLanterns; j++) {
+        const sp = spots[j];
+        for (let k = 0; k < P; k++) {
+          const i = (moteN + j * P + k) * 3;
+          if (!sp) {
+            arr[i + 1] = -1000;
+            continue;
+          }
+          arr[i] = sp.x + haloOff[k * 3] * sp.s;
+          arr[i + 1] = sp.y + LANTERN_HALO.height * sp.s + haloOff[k * 3 + 1] * sp.s;
+          arr[i + 2] = sp.z + haloOff[k * 3 + 2] * sp.s;
+        }
+      }
+      moteGeo.attributes.position.needsUpdate = true;
+    },
     hideTrees() {
       trunks.visible = false;
       canopies.visible = false;

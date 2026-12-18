@@ -53,8 +53,15 @@ export const VILLAGE = {
   innerBand: [1.5, 6] as [number, number],
   treeKinds: { sakura: 0.35, pine: 0.4, bamboo: 0.25 } as Record<string, number>,
   touchScale: 0.7,
+  /** 明度表（D110，docs/37 7.15）：村落、林帶、邊緣內側的樹的頂點色倍率（外圈道具比地面暗一階） */
+  dim: 0.3,
   /** 村落自己的合併區塊（公尺見方）：大一點，看得到的塊數少（draw call） */
   chunk: 60,
+  /**
+   * 戰鬥區外圈（D110 ④）：邊界外 band 公尺內一圈密一點的竹叢、松、岩、竹籬，遊玩視角走到邊緣時看到的是一道林緣而不是空坡。
+   * 明度表（docs/37 7.15）：外圈道具比地面再暗一階 → 頂點色乘 dim。和村落同一組大區塊、不投影子（draw call、三角形預算）。
+   */
+  edge: { count: 240, band: [0.8, 8] as [number, number], spacing: 2.2, dim: 0.3, scale: [0.85, 1.35] as [number, number], kinds: { bamboo_lo: 0.34, pine: 0.22, bamboo: 0.12, iwa0: 0.08, iwa1: 0.08, takegaki_s: 0.1, ishigaki: 0.06 } as Record<string, number> },
 } as const;
 
 /**

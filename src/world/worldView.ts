@@ -353,6 +353,17 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   }
   const terrainGeo = apronGeo ? track(mergeGeometries([tg, apronGeo], false)) : tg;
   apronGeo?.dispose();
+  // 明度表（D110，docs/37 7.15）：地面中低明度、低飽和（敵人、玩家才是高飽和）——往自己的明度靠 terrainSat 倍；可以順便壓暗
+  if (amb.terrainSat !== undefined || amb.terrainValue !== undefined) {
+    const ca = terrainGeo.getAttribute('color') as THREE.BufferAttribute;
+    const ks = amb.terrainSat ?? 1;
+    const kv = amb.terrainValue ?? 1;
+    for (let i = 0; i < ca.count; i++) {
+      const r = ca.getX(i), g = ca.getY(i), b = ca.getZ(i);
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      ca.setXYZ(i, (l + (r - l) * ks) * kv, (l + (g - l) * ks) * kv, (l + (b - l) * ks) * kv);
+    }
+  }
   const detailTex = detail && !textured ? groundDetailTexture(seed, amb.groundDetail.strength) : null;
   // 場景貼圖材質：地形、岩石、石燈籠、柵欄共用這一個（同一個著色器程式）
   const worldMat = trackM(worldMaterial());
@@ -360,6 +371,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const terrainMat = textured ? worldMat : trackM(softVertexColors(detailTex ? { map: detailTex } : {}));
   if (detailTex) texs.push(detailTex);
   const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+  terrain.userData.valueRole = 'ground'; // 明度表檢查（D110，devApi.roleMask）
   terrain.receiveShadow = true;
   group.add(terrain);
 
@@ -397,7 +409,7 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
   const rockMat = textured ? worldMat : trackM(soft(palette.terrain.rock));
   const stoneMat = textured ? worldMat : trackM(soft(palette.terrain.stone));
   // 每一筆：已經轉到世界座標的幾何、用哪個材質、屬於哪一類（換 Blender 版時整類換掉）
-  type Piece = { geo: THREE.BufferGeometry; mat: THREE.Material; kind: 'rock' | 'lantern' | 'decor' | 'village' | 'ground'; x: number; z: number };
+  type Piece = { geo: THREE.BufferGeometry; mat: THREE.Material; kind: 'rock' | 'lantern' | 'decor' | 'village' | 'ground' | 'edge'; x: number; z: number };
   let pieces: Piece[] = [];
   const m4 = new THREE.Matrix4();
   const place = (g: THREE.BufferGeometry, mat: THREE.Material, kind: Piece['kind'], x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1, color?: string, layer?: number) => {
@@ -448,6 +460,17 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     parts.forEach((p) => p.dispose());
     return { stone, glow: box };
   })();
+  /** 把一件道具的頂點色乘上 k（明度表：外圈道具比地面暗一階；aGlow 發光的部分不動） */
+  const dimPiece = (p: Piece, k: number) => {
+    const c = p.geo.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (!c) return;
+    const gl = p.geo.getAttribute('aGlow') as THREE.BufferAttribute | undefined;
+    for (let i = 0; i < c.count; i++) {
+      if (gl && gl.getX(i) > 0.5) continue;
+      c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+    }
+    c.needsUpdate = true;
+  };
   const lightSpots: { x: number; y: number; z: number; s: number }[] = [];
   const addLanterns = (stone: THREE.BufferGeometry, glowGeo: THREE.BufferGeometry, fromModel: boolean) => {
     const spots = fromModel ? [...lanternSpots, ...SANDO.lanterns.map((l) => ({ x: sx0 + l.x, y: map.heightAt(sx0 + l.x, sz0 + l.z), z: sz0 + l.z, s: 1, yaw: 0 }))] : lanternSpots;
@@ -586,7 +609,9 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
     for (const p of pieces) {
       if (p.kind === 'ground') continue;
       // 地圖外的村落：自己一組大區塊（VILLAGE.chunk 公尺見方）、不投影子——和邊緣區塊合併的話，整塊（含遠處的村落）都會進陰影那一輪，三角形多一倍
-      const v = p.kind === 'village';
+      // 外圈（D110 ④）和村落同一組大區塊：自己一組 30 公尺小區塊時，橫式鏡頭看得到地圖邊緣、多了 5 次 draw call（p1 抓到的）。
+      // 併進村落區塊仍會把區塊的包圍球往內撐大：p1「帶滿技法」那三列 +1（54→55），手機直式預設 79 不變（docs/37 7.15）
+      const v = p.kind === 'village' || p.kind === 'edge';
       const CC = v ? VILLAGE.chunk : C;
       const key = `${v ? 'v' : ''}${Math.floor(p.x / CC)},${Math.floor(p.z / CC)},${p.mat.uuid}`;
       (cells.get(key) ?? cells.set(key, []).get(key)!).push(p);
@@ -597,7 +622,9 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       geo.computeBoundingSphere();
       chunkGeos.push(geo);
       const isGlow = list[0].mat === lampMat;
-      chunkGroup.add(mesh(geo, list[0].mat, !isGlow && list[0].kind !== 'village', !isGlow));
+      const cm = mesh(geo, list[0].mat, !isGlow && list[0].kind !== 'village' && list[0].kind !== 'edge', !isGlow);
+      if (!isGlow && (list[0].kind === 'village' || list[0].kind === 'edge')) cm.userData.valueRole = 'outer'; // 明度表檢查（D110）
+      chunkGroup.add(cm);
     }
   };
   rebuildChunks();
@@ -615,9 +642,12 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       for (const [k, v] of Object.entries(w)) if ((r -= v) <= 0) return k;
       return Object.keys(w)[0];
     };
-    const put = (kind: string, x: number, z: number, yaw: number, s = 1, kindOf: 'village' | 'decor' = 'village', y?: number) => {
+    const put = (kind: string, x: number, z: number, yaw: number, s = 1, kindOf: 'village' | 'decor' | 'edge' = 'village', y?: number) => {
       const g = geo[kind];
-      if (g) place(g, worldMat, kindOf, x, y ?? apronY(x, z), z, yaw, s, s, s);
+      if (!g) return;
+      place(g, worldMat, kindOf, x, y ?? apronY(x, z), z, yaw, s, s, s);
+      // 明度表（D110）：地圖外的村落、林帶、外圈都是「外圈道具」→ 比地面暗一階；戰鬥區內的 decor 不壓
+      if (kindOf !== 'decor') dimPiece(pieces[pieces.length - 1], kindOf === 'edge' ? VILLAGE.edge.dim : VILLAGE.dim);
     };
     /** 方形環上的點：角度 θ、離中心 D（取 max(|x|,|z|) = D） */
     const ring = (th: number, D: number): [number, number] => {
@@ -718,6 +748,19 @@ export function buildWorldView(map: TerrainMap, seed: number, amb: AmbienceDef =
       // 石垣沿著路：長邊和最近的地圖邊平行
       const yaw = Math.abs(x) > Math.abs(z) ? Math.PI / 2 : 0;
       put('ishigaki', x, z, yaw);
+    }
+    // 戰鬥區外圈（D110 ④）：邊界外一圈密一點的林緣，頂點色壓暗一階（明度表：地面 > 外圈道具）
+    const E = VILLAGE.edge;
+    const edgeSpots: [number, number][] = [];
+    for (let k = 0, made = 0; k < E.count * 6 && made < Math.round(E.count * scale); k++) {
+      const th = vr.range(0, Math.PI * 2);
+      const [x, z] = ring(th, half + vr.range(E.band[0], E.band[1]));
+      if (centers.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < V.clusterR + 2)) continue;
+      if (edgeSpots.some(([px, pz]) => Math.hypot(px - x, pz - z) < E.spacing)) continue;
+      edgeSpots.push([x, z]);
+      const kind = pick(E.kinds);
+      put(kind, x, z, kind === 'ishigaki' || kind === 'takegaki_s' ? (Math.abs(x) > Math.abs(z) ? Math.PI / 2 : 0) : vr.range(0, Math.PI * 2), vr.range(E.scale[0], E.scale[1]), 'edge');
+      made++;
     }
     // 戰鬥區邊緣內側的樹（以前球狀樹在地圖內的那一圈）：避開障礙、水池、台地、稻田、參道、陡處
     for (let k = 0, made = 0; k < 200 && made < Math.round(V.innerTrees * scale); k++) {
